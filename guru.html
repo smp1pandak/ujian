@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="id" translate="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
+  <title>Portal Guru - Ujian Online SMP Negeri 1 Pandak</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="style.css?v=1" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+  <script src="logic.js?v=1"></script>
+</head>
+<body class="notranslate">
+
+<!-- LOGIN GURU -->
+<div id="loginScreen" class="login-wrap">
+  <div class="login-card">
+    <div class="login-brand">
+      <img src="logo.png" alt="Logo SMP Negeri 1 Pandak" />
+      <div><small>Ujian Online TKA</small><strong>SMP Negeri 1 Pandak</strong></div>
+    </div>
+    <h1>Portal Guru</h1>
+    <p class="sub">Input paket soal, import Word/Excel/CSV, preview &amp; edit soal, dan pantau hasil siswa.</p>
+    <div id="cfgBanner" class="cfg-banner hidden">Konfigurasi Firebase belum diisi. Buka berkas <code>firebase-config.js</code> dan isi sesuai panduan.</div>
+    <div id="loginErr" class="err-msg hidden"></div>
+    <form id="loginForm" autocomplete="off">
+      <div class="form-group">
+        <label for="loginUser">Username Guru</label>
+        <input type="text" id="loginUser" class="form-control" required autocapitalize="none" autocorrect="off" spellcheck="false" />
+      </div>
+      <div class="form-group">
+        <label for="loginPass">Password</label>
+        <input type="password" id="loginPass" class="form-control" required autocomplete="off" />
+      </div>
+      <button type="submit" id="loginBtn" class="btn btn-primary" style="width:100%;padding:11px;">Masuk Portal Guru</button>
+    </form>
+    <div class="demo-box">Akun guru dibuat oleh Admin. Jika belum punya akun atau lupa password, hubungi Admin.</div>
+  </div>
+</div>
+
+<!-- APP SHELL -->
+<div id="appShell" class="app-shell hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand-logo" src="logo.png" alt="" />
+      <div>
+        <h2>Portal Guru</h2>
+        <span>Pembuat Soal TKA</span>
+      </div>
+    </div>
+    <nav class="nav-list">
+      <button class="nav-btn active" data-view="packages" onclick="switchView('packages')">📦 Paket Soal Saya</button>
+      <button class="nav-btn" data-view="results" onclick="switchView('results')">📊 Hasil Pengerjaan Siswa</button>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <strong id="teacherName">Nama Guru</strong>
+        <small id="teacherMapel">Mata Pelajaran</small>
+      </div>
+      <button class="btn btn-danger btn-sm" style="width:100%" onclick="doLogout()">Keluar</button>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <h1 id="pageTitle">Paket Soal Saya</h1>
+      <button class="btn btn-secondary btn-sm" onclick="refreshCurrentView()">🔄 Muat Ulang</button>
+    </header>
+
+    <div class="content">
+      <!-- VIEW: PAKET SOAL -->
+      <section id="view-packages">
+        <div class="alert alert-info">
+          <strong>Hak Akses Guru:</strong> membuat paket soal, mengimpor soal dari Word/Excel/CSV, preview dan edit soal, serta melihat hasil siswa pada paket yang Anda buat. Token, aktivasi ujian, reset peserta, dan PIN keluar dikelola <strong>Admin</strong>.
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Daftar Paket Soal yang Anda Buat</h3>
+            <button class="btn btn-primary" onclick="openPackageModal()">+ Input Paket Soal Baru</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Judul Paket</th><th>Mata Pelajaran</th><th>Durasi</th><th>Jumlah Soal</th><th>Status (diatur Admin)</th><th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="pkgTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="questionManagerCard" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h3 id="qmTitle">Kelola Soal</h3>
+              <small class="muted" id="qmSub"></small>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-primary btn-sm" onclick="openQuestionModal()">+ Tambah Soal TKA</button>
+              <button class="btn btn-success btn-sm" onclick="openImportModal()">📥 Import Word / Excel / CSV</button>
+              <button class="btn btn-warning btn-sm" onclick="openPreviewModal()">👁️ Preview Paket Soal</button>
+              <button class="btn btn-secondary btn-sm" onclick="closeQuestionManager()">Tutup</button>
+            </div>
+          </div>
+          <div id="questionListContainer"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: HASIL -->
+      <section id="view-results" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Hasil Pengerjaan Siswa (Paket Soal Anda)</h3>
+            <div class="btn-group">
+              <select id="resultPkgSelect" class="form-control" style="width:290px;" onchange="onResultPkgChange()"></select>
+              <button class="btn btn-primary btn-sm" onclick="loadResultsClick()">📥 Tampilkan / Muat Hasil</button>
+              <button class="btn btn-success btn-sm" onclick="exportResultsCSV()">⬇️ Export Nilai CSV</button>
+            </div>
+          </div>
+
+          <div class="alert alert-info" style="font-size:13px;">
+            Data hasil dibaca dari server <strong>hanya saat tombol Muat diklik</strong> (1 bacaan per siswa) agar kuota gratis aman. Nilai dihitung dari jawaban siswa dan kunci.
+          </div>
+          <div class="btn-group" style="margin-bottom:14px;">
+            <button class="btn btn-warning btn-sm" onclick="releaseScores(true)">📣 Rilis Nilai ke Siswa</button>
+            <button class="btn btn-outline btn-sm" onclick="releaseScores(false)">Tarik Kembali Nilai</button>
+          </div>
+          <div id="resultLoadInfo" style="margin-bottom:10px;"></div>
+
+          <div class="stats-grid" id="resultStats"></div>
+
+          <div class="tabs">
+            <button class="tab-btn active" id="resTabScore" onclick="switchResultSubTab('scores')">📋 Daftar Nilai Siswa</button>
+            <button class="tab-btn" id="resTabAnalysis" onclick="switchResultSubTab('analysis')">🔬 Analisis Per Nomor</button>
+          </div>
+
+          <div id="resSubScores" class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Username</th><th>Status</th><th>Waktu</th><th>Benar / Total</th><th>Nilai</th><th>Detail</th></tr>
+              </thead>
+              <tbody id="resultScoreBody"></tbody>
+            </table>
+          </div>
+
+          <div id="resSubAnalysis" class="table-wrap hidden">
+            <table>
+              <thead>
+                <tr><th>No</th><th>Tipe</th><th>Cuplikan Soal</th><th>Kunci</th><th>Benar</th><th>Salah</th><th>% Benar</th><th>Kategori</th><th>Distribusi Jawaban</th></tr>
+              </thead>
+              <tbody id="resultAnalysisBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- MODAL: INPUT / EDIT PAKET -->
+<div id="packageModal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width:500px;">
+    <div class="modal-header">
+      <h3 id="pkgModalTitle">Input Paket Soal Baru</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('packageModal')">✕</button>
+    </div>
+    <form id="packageForm" onsubmit="savePackage(event)">
+      <div class="modal-body">
+        <input type="hidden" id="pkgId" />
+        <div class="form-group">
+          <label>Judul Paket Soal</label>
+          <input type="text" id="pkgTitle" class="form-control" placeholder="Contoh: Latihan TKA Bab 1" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Mata Pelajaran</label>
+            <input type="text" id="pkgMapel" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label>Durasi Ujian (Menit)</label>
+            <input type="number" id="pkgDuration" class="form-control" min="1" max="300" value="60" required />
+          </div>
+        </div>
+        <label class="check-row" style="margin-bottom:12px;"><input type="checkbox" id="pkgAcak" checked /> Acak urutan soal untuk setiap siswa</label>
+        <small class="muted">Token ujian, aktivasi paket, dan PIN keluar ditetapkan oleh Admin.</small>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('packageModal')">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan Paket</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: TAMBAH / EDIT SOAL -->
+<div id="questionModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="qModalTitle">Tambah Soal Model TKA</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('questionModal')">✕</button>
+    </div>
+    <form id="questionForm" onsubmit="saveQuestion(event)">
+      <div class="modal-body">
+        <input type="hidden" id="qId" />
+        <div class="form-group">
+          <label>Model Soal TKA</label>
+          <select id="qType" class="form-control" onchange="renderQuestionTypeFields()">
+            <option value="pg">1. Pilihan Ganda (ABCD)</option>
+            <option value="pg_kompleks">2. Pilihan Ganda Kompleks (Jawaban Benar &gt; 1)</option>
+            <option value="benar_salah">3. Benar / Salah (3 Pernyataan)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Teks / Stimulus Soal</label>
+          <textarea id="qText" class="form-control" placeholder="Tuliskan pertanyaan di sini..." required></textarea>
+        </div>
+        <div class="form-group">
+          <label>URL Gambar Soal (opsional)</label>
+          <input type="text" id="qGambar" class="form-control" placeholder="https://... (alamat gambar di internet)" />
+        </div>
+        <div id="qDynamicFields"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('questionModal')">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan Soal</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: IMPORT -->
+<div id="importModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Import Soal dari Word (.docx/.doc) atau Excel/CSV</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('importModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-info">Unduh template agar format 3 tipe soal TKA langsung sesuai. Kolom <code>GAMBAR</code> (opsional) berisi alamat gambar.</div>
+      <div class="btn-group" style="margin-bottom:16px;">
+        <button class="btn btn-success btn-sm" onclick="downloadTemplate('soal','xlsx')">📄 Template Excel (.xlsx)</button>
+        <button class="btn btn-secondary btn-sm" onclick="downloadTemplate('soal','csv')">📄 Template CSV (.csv)</button>
+        <button class="btn btn-primary btn-sm" onclick="downloadTemplateWord()">📘 Template Word (.doc)</button>
+      </div>
+      <div class="form-group">
+        <label>Pilih File Soal (.xlsx, .xls, .csv, .docx, .doc, .txt)</label>
+        <input type="file" id="importFileInput" class="form-control" accept=".xlsx,.xls,.csv,.docx,.doc,.txt" />
+      </div>
+      <div id="importResult"></div>
+      <div class="card" style="background:#f8fafc;padding:14px;font-size:12.5px;margin-bottom:0;">
+        <strong>Format singkat Word (.docx / .doc):</strong>
+        <pre style="margin-top:6px;white-space:pre-wrap;font-family:monospace;color:#334155;">[PG]
+Teks soal...
+A. Opsi A
+B. Opsi B
+C. Opsi C
+D. Opsi D
+KUNCI: B
+
+[PG_KOMPLEKS]
+Teks soal...
+A. ... (sampai E, E opsional)
+KUNCI: A,C
+
+[BENAR_SALAH]
+Teks pengantar...
+1. Pernyataan pertama
+2. Pernyataan kedua
+3. Pernyataan ketiga
+KUNCI: B,S,B</pre>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('importModal')">Tutup</button>
+      <button id="btnDoImport" class="btn btn-primary" onclick="processImportFile()">📥 Import Soal</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PREVIEW -->
+<div id="previewModal" class="modal-backdrop hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 id="previewModalTitle">Preview Paket Soal</h3>
+      <div class="btn-group">
+        <label class="check-row"><input type="checkbox" id="previewShowKey" checked onchange="renderPreviewBody()" /> Tampilkan Kunci</label>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('previewModal')">✕</button>
+      </div>
+    </div>
+    <div class="modal-body" id="previewModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('previewModal')">Tutup Preview</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: DETAIL JAWABAN -->
+<div id="studentDetailModal" class="modal-backdrop hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 id="sdmTitle">Detail Jawaban Siswa</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('studentDetailModal')">✕</button>
+    </div>
+    <div class="modal-body" id="sdmBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('studentDetailModal')">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { configOk, loginWith, logout, onUser, getProfile, friendlyError } from './fb.js';
+import { createPanel } from './panel.js';
+
+const $ = (id) => document.getElementById(id);
+let P = null, me = null, handling = null, currentView = 'packages';
+
+if (!configOk) $('cfgBanner').classList.remove('hidden');
+
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('loginErr').classList.add('hidden');
+  if (!configOk) { $('loginErr').textContent = 'Konfigurasi Firebase belum diisi (firebase-config.js).'; $('loginErr').classList.remove('hidden'); return; }
+  const btn = $('loginBtn');
+  btn.disabled = true; btn.textContent = 'Memeriksa...';
+  try { await loginWith($('loginUser').value.trim().toLowerCase(), $('loginPass').value, true); }
+  catch (err) { $('loginErr').textContent = friendlyError(err); $('loginErr').classList.remove('hidden'); }
+  finally { btn.disabled = false; btn.textContent = 'Masuk Portal Guru'; }
+});
+
+onUser(async (user) => {
+  if (!user) {
+    handling = null; me = null; P = null;
+    $('appShell').classList.add('hidden');
+    $('loginScreen').classList.remove('hidden');
+    return;
+  }
+  if (handling === user.uid) return;
+  handling = user.uid;
+  try {
+    const prof = await getProfile(user.uid);
+    if (!prof || prof.role !== 'guru') {
+      await logout();
+      $('loginErr').textContent = 'Akun ini bukan akun guru atau belum terdaftar oleh admin.';
+      $('loginErr').classList.remove('hidden');
+      return;
+    }
+    me = prof;
+    P = createPanel({ role: 'guru', uid: user.uid, nama: prof.nama, mapel: prof.mapel });
+    Object.assign(window, P.api);
+    $('loginScreen').classList.add('hidden');
+    $('appShell').classList.remove('hidden');
+    $('teacherName').textContent = prof.nama;
+    $('teacherMapel').textContent = prof.mapel || 'Guru Mapel';
+    switchView('packages');
+  } catch (err) {
+    $('loginErr').textContent = friendlyError(err);
+    $('loginErr').classList.remove('hidden');
+    handling = null;
+  }
+});
+
+window.doLogout = async () => { await logout(); $('loginPass').value = ''; };
+
+window.switchView = async function (view) {
+  currentView = view;
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  $('view-packages').classList.toggle('hidden', view !== 'packages');
+  $('view-results').classList.toggle('hidden', view !== 'results');
+  $('pageTitle').textContent = view === 'packages' ? 'Paket Soal Saya' : 'Hasil Pengerjaan Siswa';
+  await window.refreshCurrentView();
+};
+
+window.refreshCurrentView = async function () {
+  if (!P) return;
+  if (currentView === 'packages') {
+    await P.refreshPackages();
+    P.refreshQuestionManager();
+  } else {
+    if (!P.getPkgs().length) await P.loadPackages();
+    P.populateResultPkgSelect();
+  }
+};
+</script>
+</body>
+</html>

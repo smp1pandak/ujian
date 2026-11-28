@@ -1,0 +1,752 @@
+/* PansaExam - modul bersama laman Guru & Admin:
+   paket soal, editor soal, import Word/Excel/CSV, preview, hasil, analisis, rilis nilai. */
+import {
+  db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
+  writeBatch, serverTimestamp, getCountFromServer, friendlyError
+} from './fb.js';
+
+const PL = window.PL;
+const esc = PL.esc;
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- util umum
+export function showToast(msg) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+export function closeModal(id) { $(id).classList.add('hidden'); }
+export function openModal(id) { $(id).classList.remove('hidden'); }
+export function ts(v) {
+  if (!v) return '-';
+  const d = v.toDate ? v.toDate() : new Date(v);
+  return isNaN(d) ? '-' : d.toLocaleString('id-ID');
+}
+export function triggerDownload(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+}
+export function downloadCSV(rows, filename) {
+  triggerDownload('﻿' + PL.toCSV(rows), filename, 'text/csv;charset=utf-8;');
+}
+export function safeName(s) { return String(s || 'ujian').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'ujian'; }
+function loading(msg) { return '<div class="loading-row"><span class="spinner"></span> ' + esc(msg || 'Memuat...') + '</div>'; }
+function errBox(e) { return '<div class="err-msg">' + esc(friendlyError(e)) + '</div>'; }
+
+async function deleteInChunks(refs) {
+  for (let i = 0; i < refs.length; i += 400) {
+    const b = writeBatch(db);
+    refs.slice(i, i + 400).forEach((r) => b.delete(r));
+    await b.commit();
+  }
+}
+
+// ---------------------------------------------------------------- berkas: baca tabel & unduh templat
+export async function readTableFile(file) {
+  const name = (file.name || '').toLowerCase();
+  if (name.endsWith('.csv') || name.endsWith('.txt')) return PL.parseCSVText(await file.text());
+  if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
+    if (typeof XLSX === 'undefined') throw new Error('Pustaka Excel belum termuat (butuh internet). Gunakan berkas .csv.');
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' })
+      .map((r) => r.map((c) => (c === null || c === undefined ? '' : String(c))));
+  }
+  throw new Error('Format tidak didukung. Gunakan .xlsx, .xls, atau .csv');
+}
+
+export async function importQuestionsFromFile(file) {
+  const name = (file.name || '').toLowerCase();
+  if (name.endsWith('.docx')) {
+    if (typeof mammoth === 'undefined') throw new Error('Pustaka Word (.docx) belum termuat (butuh internet). Gunakan templat .doc/.txt atau Excel/CSV.');
+    const res = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return PL.parseWordPlainText(res.value || '');
+  }
+  if (name.endsWith('.doc')) {
+    const text = await file.text();
+    const plain = /<html|<p/i.test(text)
+      ? text.replace(/<\/(p|div|tr|li|h[1-6])>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ')
+      : text;
+    return PL.parseWordPlainText(plain);
+  }
+  if (name.endsWith('.txt')) {
+    const text = await file.text();
+    return /^\s*\[(PG|PGK|PG_KOMPLEKS|BS|BENAR_SALAH)\]/im.test(text) ? PL.parseWordPlainText(text) : PL.rowsToQuestions(PL.parseCSVText(text));
+  }
+  return PL.rowsToQuestions(await readTableFile(file));
+}
+
+export function downloadTemplate(kind, format) {
+  const rows = kind === 'soal' ? PL.templateSoalRows() : (kind === 'siswa' ? PL.templateSiswaRows() : PL.templateGuruRows());
+  const base = 'template_' + kind;
+  if (format === 'xlsx' && typeof XLSX !== 'undefined') {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template_' + kind);
+    XLSX.writeFile(wb, base + '.xlsx');
+  } else {
+    downloadCSV(rows, base + '.csv');
+  }
+}
+export function downloadTemplateWord() {
+  triggerDownload(PL.templateWordHTML(), 'template_soal.doc', 'application/msword;charset=utf-8;');
+}
+
+// ---------------------------------------------------------------- panel
+export function createPanel(ctx) {
+  const role = ctx.role;                     // 'guru' | 'admin'
+  const uidMe = ctx.uid;
+  const namaMe = ctx.nama || (role === 'admin' ? 'Admin' : 'Guru');
+
+  let pkgs = [];
+  let tokenMap = {};
+  let selectedPkgId = null;
+  let qs = [];            // soal bentuk gabungan (editor)
+  let qsPkg = null;
+  let rc = null;          // cache hasil: {pid, items, kunci, rows, sesiCount}
+  let resultBusy = false;
+
+  const getPkg = (id) => pkgs.find((p) => p.id === id);
+
+  // ------------------------------------------------------------ paket
+  async function loadPackages() {
+    const col = collection(db, 'paket');
+    const snap = await getDocs(role === 'admin' ? col : query(col, where('createdBy', '==', uidMe)));
+    pkgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    pkgs.sort((a, b) => (b.dibuat && b.dibuat.toMillis ? b.dibuat.toMillis() : 0) - (a.dibuat && a.dibuat.toMillis ? a.dibuat.toMillis() : 0));
+    tokenMap = {};
+    if (role === 'admin') {
+      await Promise.all(pkgs.map(async (p) => {
+        const t = await getDoc(doc(db, 'token', p.id));
+        tokenMap[p.id] = t.exists() ? t.data().token : '';
+      }));
+    }
+    return pkgs;
+  }
+
+  function renderPackages() {
+    const tbody = $('pkgTableBody');
+    if (!tbody) return;
+    const cols = role === 'admin' ? 7 : 6;
+    if (!pkgs.length) {
+      tbody.innerHTML = '<tr><td colspan="' + cols + '" class="muted" style="text-align:center;padding:24px;">Belum ada paket soal. Klik tombol tambah paket untuk memulai.</td></tr>';
+      return;
+    }
+    if (role === 'admin') {
+      tbody.innerHTML = pkgs.map((p) => '<tr>' +
+        '<td><strong>' + esc(p.judul) + '</strong><br><small class="muted">' + esc(p.mapel) + '</small></td>' +
+        '<td>' + esc(p.createdByName || 'Admin') + '</td>' +
+        '<td>' + p.durasi + ' mnt &bull; <strong>' + (p.jumlahSoal || 0) + '</strong> soal</td>' +
+        '<td>' + (tokenMap[p.id] ? '<span class="code-pill">' + esc(tokenMap[p.id]) + '</span>' : '<span class="badge badge-red">belum ada</span>') +
+        ' <button class="btn btn-outline btn-sm" title="Rilis Token Baru" onclick="releaseNewToken(\'' + p.id + '\')">🔄 Rilis</button></td>' +
+        '<td><span class="code-pill" style="background:#fef3c7;border-color:#fcd34d;">' + esc(p.exitPin) + '</span> ' +
+        '<button class="btn btn-outline btn-sm" title="Ubah PIN Keluar" onclick="quickEditPin(\'' + p.id + '\')">🔑</button></td>' +
+        '<td><button class="btn btn-sm ' + (p.aktif ? 'btn-success' : 'btn-secondary') + '" onclick="togglePkgActive(\'' + p.id + '\')">' + (p.aktif ? 'Aktif' : 'Nonaktif') + '</button></td>' +
+        '<td><div class="btn-group">' +
+        '<button class="btn btn-primary btn-sm" onclick="openQuestionManager(\'' + p.id + '\')">📝 Kelola Soal</button>' +
+        '<button class="btn btn-secondary btn-sm" onclick="openPackageModal(\'' + p.id + '\')">Edit</button>' +
+        '<button class="btn btn-danger btn-sm" onclick="deletePackage(\'' + p.id + '\')">Hapus</button></div></td></tr>').join('');
+    } else {
+      tbody.innerHTML = pkgs.map((p) => '<tr>' +
+        '<td><strong>' + esc(p.judul) + '</strong></td><td>' + esc(p.mapel) + '</td><td>' + p.durasi + ' menit</td>' +
+        '<td><strong>' + (p.jumlahSoal || 0) + '</strong> soal</td>' +
+        '<td>' + (p.aktif ? '<span class="badge badge-green">Aktif</span>' : '<span class="badge badge-amber">Menunggu Aktivasi Admin</span>') + '</td>' +
+        '<td><div class="btn-group">' +
+        '<button class="btn btn-primary btn-sm" onclick="openQuestionManager(\'' + p.id + '\')">📝 Kelola Soal</button>' +
+        '<button class="btn btn-warning btn-sm" onclick="previewPkg(\'' + p.id + '\')">👁️ Preview</button>' +
+        '<button class="btn btn-secondary btn-sm" onclick="openPackageModal(\'' + p.id + '\')">Edit</button></div></td></tr>').join('');
+    }
+  }
+
+  async function refreshPackages() {
+    const tbody = $('pkgTableBody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7">' + loading('Memuat paket soal...') + '</td></tr>';
+    try { await loadPackages(); } catch (e) { if (tbody) tbody.innerHTML = '<tr><td colspan="7">' + errBox(e) + '</td></tr>'; return; }
+    renderPackages();
+  }
+
+  function openPackageModal(id) {
+    if (id) {
+      const p = getPkg(id);
+      if (!p) return;
+      $('pkgModalTitle').textContent = 'Edit Paket Soal';
+      $('pkgId').value = p.id;
+      $('pkgTitle').value = p.judul;
+      $('pkgMapel').value = p.mapel;
+      $('pkgDuration').value = p.durasi;
+      $('pkgAcak').checked = p.acak !== false;
+      if (role === 'admin') {
+        $('pkgToken').value = tokenMap[p.id] || PL.genToken();
+        $('pkgExitPin').value = p.exitPin;
+        $('pkgActive').checked = !!p.aktif;
+      }
+    } else {
+      $('pkgModalTitle').textContent = role === 'admin' ? 'Buat Paket Soal Baru' : 'Input Paket Soal Baru';
+      $('pkgId').value = '';
+      $('pkgTitle').value = '';
+      $('pkgMapel').value = role === 'guru' ? (ctx.mapel || '') : '';
+      $('pkgDuration').value = 60;
+      $('pkgAcak').checked = true;
+      if (role === 'admin') {
+        $('pkgToken').value = PL.genToken();
+        $('pkgExitPin').value = PL.genPin();
+        $('pkgActive').checked = false;
+      }
+    }
+    openModal('packageModal');
+  }
+
+  async function savePackage(e) {
+    e.preventDefault();
+    const id = $('pkgId').value;
+    const base = {
+      judul: $('pkgTitle').value.trim(),
+      mapel: $('pkgMapel').value.trim(),
+      durasi: parseInt($('pkgDuration').value, 10) || 60,
+      acak: $('pkgAcak').checked
+    };
+    const btn = e.submitter || $('packageForm').querySelector('button[type=submit]');
+    if (btn) btn.disabled = true;
+    try {
+      if (id) {
+        const upd = Object.assign({}, base);
+        const b = writeBatch(db);
+        if (role === 'admin') {
+          upd.exitPin = $('pkgExitPin').value.trim();
+          upd.aktif = $('pkgActive').checked;
+          const tok = $('pkgToken').value.trim().toUpperCase();
+          b.set(doc(db, 'token', id), { token: tok });
+          tokenMap[id] = tok;
+        }
+        b.update(doc(db, 'paket', id), upd);
+        await b.commit();
+        Object.assign(getPkg(id), upd);
+        showToast('Paket soal diperbarui.');
+      } else {
+        const nid = PL.uid('pkg');
+        const data = Object.assign({}, base, {
+          createdBy: uidMe, createdByName: namaMe, jumlahSoal: 0, dibuat: serverTimestamp(),
+          exitPin: role === 'admin' ? $('pkgExitPin').value.trim() : PL.genPin(),
+          aktif: role === 'admin' ? $('pkgActive').checked : false
+        });
+        const b = writeBatch(db);
+        b.set(doc(db, 'paket', nid), data);
+        if (role === 'admin') b.set(doc(db, 'token', nid), { token: $('pkgToken').value.trim().toUpperCase() });
+        await b.commit();
+        selectedPkgId = nid;
+        await loadPackages();
+        showToast('Paket soal dibuat. Silakan input atau import soal.');
+        closeModal('packageModal');
+        renderPackages();
+        await openQuestionManager(nid);
+        return;
+      }
+      closeModal('packageModal');
+      renderPackages();
+      if (selectedPkgId) renderQuestionManager();
+    } catch (err) {
+      alert('Gagal menyimpan paket: ' + friendlyError(err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function releaseNewToken(id) {
+    const t = PL.genToken();
+    try {
+      await setDoc(doc(db, 'token', id), { token: t });
+      tokenMap[id] = t;
+      renderPackages();
+      showToast('Token baru dirilis: ' + t);
+    } catch (e) { alert(friendlyError(e)); }
+  }
+
+  async function quickEditPin(id) {
+    const p = getPkg(id);
+    if (!p) return;
+    const pin = prompt('PIN Keluar baru untuk paket "' + p.judul + '":', p.exitPin);
+    if (pin === null || !pin.trim()) return;
+    try {
+      await updateDoc(doc(db, 'paket', id), { exitPin: pin.trim() });
+      p.exitPin = pin.trim();
+      renderPackages();
+      showToast('PIN Keluar diperbarui: ' + p.exitPin);
+    } catch (e) { alert(friendlyError(e)); }
+  }
+
+  async function togglePkgActive(id) {
+    const p = getPkg(id);
+    if (!p) return;
+    const next = !p.aktif;
+    if (next && !(p.jumlahSoal > 0) && !confirm('Paket ini belum punya soal. Tetap diaktifkan?')) return;
+    try {
+      const b = writeBatch(db);
+      if (next && !tokenMap[id]) {
+        tokenMap[id] = PL.genToken();
+        b.set(doc(db, 'token', id), { token: tokenMap[id] });
+      }
+      b.update(doc(db, 'paket', id), { aktif: next });
+      await b.commit();
+      p.aktif = next;
+      renderPackages();
+      showToast('Status paket: ' + (next ? 'AKTIF (siswa bisa melihat dan memasukkan token)' : 'Nonaktif'));
+    } catch (e) { alert(friendlyError(e)); }
+  }
+
+  async function deletePackage(id) {
+    if (!confirm('Hapus paket ini beserta seluruh soal, kunci, dan hasil ujiannya? Tindakan ini tidak bisa dibatalkan.')) return;
+    try {
+      const refs = [doc(db, 'paket', id), doc(db, 'soal', id), doc(db, 'kunci', id), doc(db, 'token', id)];
+      const h = await getDocs(query(collection(db, 'hasil'), where('paketId', '==', id)));
+      const s = await getDocs(query(collection(db, 'sesi'), where('paketId', '==', id)));
+      h.docs.forEach((d) => refs.push(d.ref));
+      s.docs.forEach((d) => refs.push(d.ref));
+      await deleteInChunks(refs);
+      pkgs = pkgs.filter((p) => p.id !== id);
+      if (selectedPkgId === id) closeQuestionManager();
+      if (rc && rc.pid === id) rc = null;
+      renderPackages();
+      showToast('Paket soal dihapus.');
+    } catch (e) { alert('Gagal menghapus: ' + friendlyError(e)); }
+  }
+
+  // ------------------------------------------------------------ editor soal
+  async function loadQuestions(pid) {
+    const [s, k] = await Promise.all([getDoc(doc(db, 'soal', pid)), getDoc(doc(db, 'kunci', pid))]);
+    const items = s.exists() ? (s.data().items || []) : [];
+    const kunci = k.exists() ? (k.data().kunci || {}) : {};
+    qs = PL.joinQuestions(items, kunci);
+    qsPkg = pid;
+  }
+
+  async function persistQuestions() {
+    const pid = qsPkg;
+    const sp = PL.splitQuestions(qs);
+    const b = writeBatch(db);
+    b.set(doc(db, 'soal', pid), { items: sp.items, jumlah: sp.items.length, diperbarui: serverTimestamp() });
+    b.set(doc(db, 'kunci', pid), { kunci: sp.kunci });
+    b.update(doc(db, 'paket', pid), { jumlahSoal: sp.items.length });
+    await b.commit();
+    const p = getPkg(pid);
+    if (p) p.jumlahSoal = sp.items.length;
+  }
+
+  async function openQuestionManager(pid) {
+    selectedPkgId = pid;
+    $('questionManagerCard').classList.remove('hidden');
+    $('qmTitle').textContent = 'Kelola Soal: ' + ((getPkg(pid) || {}).judul || '');
+    $('questionListContainer').innerHTML = loading('Memuat soal...');
+    try { await loadQuestions(pid); } catch (e) { $('questionListContainer').innerHTML = errBox(e); return; }
+    renderQuestionManager();
+    $('questionManagerCard').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function closeQuestionManager() {
+    selectedPkgId = null; qs = []; qsPkg = null;
+    $('questionManagerCard').classList.add('hidden');
+  }
+
+  function ensureText2() {
+    if ($('qText2')) return;
+    const g = $('qGambar').closest('.form-group');
+    const d = document.createElement('div');
+    d.className = 'form-group';
+    d.innerHTML = '<label>Teks Lanjutan setelah Gambar (opsional)</label><textarea id="qText2" class="form-control" placeholder="Contoh: Luas persegi tersebut adalah ..."></textarea>';
+    g.parentNode.insertBefore(d, g.nextSibling);
+  }
+
+  function bodyHTML(q, showKey) {
+    const img = (q.gambar ? '<img class="q-img" src="' + esc(q.gambar) + '" alt="Gambar soal" loading="lazy" referrerpolicy="no-referrer" />' : '') +
+      (q.text2 ? '<div style="white-space:pre-wrap;margin:6px 0;">' + PL.rich(q.text2) + '</div>' : '');
+    if (q.type === 'pg') {
+      return img + '<ul class="q-opt-list">' + ['A', 'B', 'C', 'D'].map((k) =>
+        '<li class="q-opt ' + (showKey && q.answer === k ? 'correct' : '') + '"><strong>' + k + '.</strong> <span>' + PL.rich((q.options || {})[k] || '') + '</span>' +
+        (showKey && q.answer === k ? '<span class="badge badge-green" style="margin-left:auto">Kunci</span>' : '') + '</li>').join('') + '</ul>';
+    }
+    if (q.type === 'pg_kompleks') {
+      return img + '<ul class="q-opt-list">' + Object.keys(q.options || {}).filter((k) => q.options[k]).map((k) => {
+        const isKey = (q.answers || []).includes(k);
+        return '<li class="q-opt ' + (showKey && isKey ? 'correct' : '') + '"><span>' + (showKey && isKey ? '☑️' : '⬜') + '</span> <strong>' + k + '.</strong> <span>' + PL.rich(q.options[k]) + '</span>' +
+          (showKey && isKey ? '<span class="badge badge-green" style="margin-left:auto">Benar</span>' : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    if (q.type === 'benar_salah') {
+      return img + '<table style="margin-top:8px;"><thead><tr><th style="width:45px;">No</th><th>Pernyataan</th>' +
+        (showKey ? '<th style="width:120px;">Kunci</th>' : '<th style="width:80px;text-align:center;">Benar</th><th style="width:80px;text-align:center;">Salah</th>') +
+        '</tr></thead><tbody>' + (q.statements || []).map((st, i) => '<tr><td>' + (i + 1) + '</td><td>' + PL.rich(st.text) + '</td>' +
+          (showKey ? '<td><span class="badge ' + (st.answer === 'B' ? 'badge-green' : 'badge-red') + '">' + (st.answer === 'B' ? 'Benar' : 'Salah') + '</span></td>'
+                   : '<td style="text-align:center;"><input type="radio" disabled /></td><td style="text-align:center;"><input type="radio" disabled /></td>') +
+          '</tr>').join('') + '</tbody></table>';
+    }
+    return '';
+  }
+
+  function renderQuestionManager() {
+    const pkg = getPkg(selectedPkgId);
+    if (!pkg) { closeQuestionManager(); return; }
+    $('questionManagerCard').classList.remove('hidden');
+    $('qmTitle').textContent = 'Kelola Soal: ' + pkg.judul;
+    $('qmSub').textContent = 'Mapel: ' + pkg.mapel + ' | Jumlah: ' + qs.length + ' soal | Durasi: ' + pkg.durasi + ' menit' +
+      (role === 'admin' ? ' | Token: ' + (tokenMap[pkg.id] || '-') + ' | PIN Keluar: ' + pkg.exitPin : '');
+    const c = $('questionListContainer');
+    if (!qs.length) {
+      c.innerHTML = '<div class="alert alert-warn">Paket ini belum memiliki soal. Tambahkan soal manual atau import dari Word/Excel/CSV.</div>';
+      return;
+    }
+    const bad = qs.filter((q) => PL.validateQuestion(q).length).length;
+    c.innerHTML = (bad ? '<div class="alert alert-warn"><strong>' + bad + ' soal</strong> perlu diperiksa (tanda ⚠️ di bawah): ada bagian kosong atau kunci belum sesuai.</div>' : '') +
+      qs.map((q, i) => {
+        const w = PL.validateQuestion(q);
+        return '<div class="q-item"><div class="q-head"><div><strong>Soal #' + (i + 1) + '</strong> &nbsp; ' + PL.typeBadge(q.type) +
+          (w.length ? ' <span class="badge badge-red" title="' + esc(w.join('; ')) + '">⚠️ ' + esc(w[0]) + '</span>' : '') + '</div>' +
+          '<div class="btn-group"><button class="btn btn-secondary btn-sm" onclick="openQuestionModal(\'' + q.id + '\')">✏️ Edit</button>' +
+          '<button class="btn btn-danger btn-sm" onclick="deleteQuestion(\'' + q.id + '\')">Hapus</button></div></div>' +
+          '<div style="white-space:pre-wrap;margin-bottom:8px;">' + PL.rich(q.text) + '</div>' + bodyHTML(q, true) + '</div>';
+      }).join('');
+  }
+
+  function openQuestionModal(qId) {
+    if (!getPkg(selectedPkgId)) return;
+    if (qId) {
+      const q = qs.find((x) => x.id === qId);
+      if (!q) return;
+      $('qModalTitle').textContent = 'Edit Soal Model TKA';
+      $('qId').value = q.id; $('qType').value = q.type; $('qText').value = q.text; $('qGambar').value = q.gambar || ''; ensureText2(); $('qText2').value = q.text2 || '';
+      renderQuestionTypeFields(q);
+    } else {
+      $('qModalTitle').textContent = 'Tambah Soal Model TKA';
+      $('qId').value = ''; $('qType').value = 'pg'; $('qText').value = ''; $('qGambar').value = ''; ensureText2(); $('qText2').value = '';
+      renderQuestionTypeFields(null);
+    }
+    openModal('questionModal');
+  }
+
+  function renderQuestionTypeFields(existing) {
+    const type = $('qType').value;
+    const wrap = $('qDynamicFields');
+    if (type === 'pg') {
+      const opts = (existing && existing.options) || {};
+      const ans = (existing && existing.answer) || 'A';
+      wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Pilihan Ganda ABCD: pilih 1 kunci jawaban benar.</div>' +
+        ['A', 'B', 'C', 'D'].map((k) => '<div class="form-group" style="display:flex;gap:10px;align-items:center;">' +
+          '<label style="margin:0;width:85px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="radio" name="pgKey" value="' + k + '" ' + (ans === k ? 'checked' : '') + ' /> Opsi ' + k + '</label>' +
+          '<input type="text" id="opt_' + k + '" class="form-control" value="' + esc(opts[k] || '') + '" placeholder="Isi jawaban opsi ' + k + '" required /></div>').join('');
+    } else if (type === 'pg_kompleks') {
+      const opts = (existing && existing.options) || {};
+      const ans = (existing && existing.answers) || ['A', 'B'];
+      wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Pilihan Ganda Kompleks: centang lebih dari 1 opsi yang benar (Opsi E opsional).</div>' +
+        ['A', 'B', 'C', 'D', 'E'].map((k) => '<div class="form-group" style="display:flex;gap:10px;align-items:center;">' +
+          '<label style="margin:0;width:90px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="pgkKey" value="' + k + '" ' + (ans.includes(k) ? 'checked' : '') + ' /> Opsi ' + k + '</label>' +
+          '<input type="text" id="opt_' + k + '" class="form-control" value="' + esc(opts[k] || '') + '" placeholder="Isi pilihan ' + k + (k === 'E' ? ' (opsional)' : '') + '" ' + (k !== 'E' ? 'required' : '') + ' /></div>').join('');
+    } else {
+      const st = (existing && existing.statements) || [{ text: '', answer: 'B' }, { text: '', answer: 'S' }, { text: '', answer: 'B' }];
+      wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Benar / Salah: masukkan 3 pernyataan dan kunci jawabannya.</div>' +
+        [0, 1, 2].map((i) => '<div class="card" style="padding:12px;margin-bottom:10px;background:#f8fafc;"><div class="form-group" style="margin-bottom:8px;"><label>Pernyataan ' + (i + 1) + '</label>' +
+          '<input type="text" id="st_text_' + i + '" class="form-control" value="' + esc((st[i] && st[i].text) || '') + '" required /></div>' +
+          '<div style="display:flex;gap:18px;font-size:13.5px;">' +
+          '<label style="cursor:pointer;"><input type="radio" name="st_ans_' + i + '" value="B" ' + ((st[i] ? st[i].answer : 'B') === 'B' ? 'checked' : '') + ' /> Benar</label>' +
+          '<label style="cursor:pointer;"><input type="radio" name="st_ans_' + i + '" value="S" ' + ((st[i] && st[i].answer === 'S') ? 'checked' : '') + ' /> Salah</label></div></div>').join('');
+    }
+  }
+
+  async function saveQuestion(e) {
+    e.preventDefault();
+    const qId = $('qId').value;
+    const type = $('qType').value;
+    const nq = { id: qId || PL.uid('q'), type: type, text: $('qText').value.trim() };
+    const g = $('qGambar').value.trim();
+    if (g) {
+      if (!PL.safeUrl(g)) { alert('URL gambar harus diawali http:// atau https://'); return; }
+      nq.gambar = g;
+    }
+    const t2 = ($('qText2') ? $('qText2').value.trim() : '');
+    if (t2) nq.text2 = t2;
+    if (type === 'pg') {
+      const k = document.querySelector('input[name="pgKey"]:checked');
+      nq.options = { A: $('opt_A').value.trim(), B: $('opt_B').value.trim(), C: $('opt_C').value.trim(), D: $('opt_D').value.trim() };
+      nq.answer = k ? k.value : 'A';
+    } else if (type === 'pg_kompleks') {
+      const o = { A: $('opt_A').value.trim(), B: $('opt_B').value.trim(), C: $('opt_C').value.trim(), D: $('opt_D').value.trim() };
+      const oe = $('opt_E').value.trim();
+      if (oe) o.E = oe;
+      const chk = Array.from(document.querySelectorAll('input[name="pgkKey"]:checked')).map((c) => c.value).filter((k) => o[k]);
+      if (chk.length < 2) { alert('Pilihan Ganda Kompleks wajib memiliki minimal 2 jawaban benar!'); return; }
+      nq.options = o; nq.answers = chk.sort();
+    } else {
+      nq.statements = [0, 1, 2].map((i) => ({
+        text: $('st_text_' + i).value.trim(),
+        answer: (document.querySelector('input[name="st_ans_' + i + '"]:checked') || { value: 'B' }).value
+      }));
+    }
+    const before = qs.slice();
+    if (qId) { const i = qs.findIndex((x) => x.id === qId); if (i !== -1) qs[i] = nq; } else qs.push(nq);
+    try {
+      await persistQuestions();
+      closeModal('questionModal'); renderPackages(); renderQuestionManager();
+      showToast(qId ? 'Soal diperbarui.' : 'Soal ditambahkan.');
+    } catch (err) {
+      qs = before;
+      alert('Gagal menyimpan soal: ' + friendlyError(err));
+    }
+  }
+
+  async function deleteQuestion(qId) {
+    if (!confirm('Hapus soal ini?')) return;
+    const before = qs.slice();
+    qs = qs.filter((x) => x.id !== qId);
+    try { await persistQuestions(); renderPackages(); renderQuestionManager(); showToast('Soal dihapus.'); }
+    catch (err) { qs = before; alert('Gagal menghapus: ' + friendlyError(err)); }
+  }
+
+  // ------------------------------------------------------------ import soal
+  function openImportModal() { $('importFileInput').value = ''; $('importResult').innerHTML = ''; openModal('importModal'); }
+
+  async function processImportFile() {
+    const f = $('importFileInput').files && $('importFileInput').files[0];
+    if (!f) { alert('Pilih file Word/Excel/CSV terlebih dahulu.'); return; }
+    const btn = $('btnDoImport');
+    btn.disabled = true;
+    try {
+      const imported = await importQuestionsFromFile(f);
+      if (!imported.length) { alert('Tidak ada soal valid yang terbaca. Pastikan format sesuai template.'); return; }
+      const before = qs.slice();
+      qs = qs.concat(imported);
+      try { await persistQuestions(); }
+      catch (err) { qs = before; throw err; }
+      const bad = imported.filter((q) => PL.validateQuestion(q).length).length;
+      closeModal('importModal'); renderPackages(); renderQuestionManager();
+      showToast('Berhasil mengimpor ' + imported.length + ' soal' + (bad ? ' (' + bad + ' perlu diperiksa)' : '') + '.');
+    } catch (err) {
+      alert('Gagal import: ' + (err && err.code ? friendlyError(err) : err.message));
+    } finally { btn.disabled = false; }
+  }
+
+  // ------------------------------------------------------------ preview
+  async function previewPkg(pid) {
+    selectedPkgId = pid;
+    $('previewModalTitle').textContent = 'Preview: ' + ((getPkg(pid) || {}).judul || '');
+    $('previewModalBody').innerHTML = loading('Memuat soal...');
+    openModal('previewModal');
+    try { if (qsPkg !== pid) await loadQuestions(pid); } catch (e) { $('previewModalBody').innerHTML = errBox(e); return; }
+    renderPreviewBody();
+  }
+  function openPreviewModal() { if (selectedPkgId) previewPkg(selectedPkgId); }
+  function renderPreviewBody() {
+    const show = $('previewShowKey').checked;
+    if (!qs.length) { $('previewModalBody').innerHTML = '<p class="muted">Belum ada soal dalam paket ini.</p>'; return; }
+    $('previewModalBody').innerHTML = qs.map((q, i) => '<div class="q-item"><div class="q-head"><div><strong>Nomor ' + (i + 1) + '</strong> &nbsp; ' + PL.typeBadge(q.type) + '</div>' +
+      '<button class="btn btn-secondary btn-sm" onclick="closeModal(\'previewModal\'); openQuestionManager(\'' + selectedPkgId + '\').then(function(){openQuestionModal(\'' + q.id + '\')})">✏️ Edit</button></div>' +
+      '<div style="font-size:15px;white-space:pre-wrap;margin-bottom:10px;">' + PL.rich(q.text) + '</div>' + bodyHTML(q, show) + '</div>').join('');
+  }
+
+  // ------------------------------------------------------------ hasil & analisis
+  function populateResultPkgSelect() {
+    const sel = $('resultPkgSelect');
+    const prev = sel.value;
+    if (!pkgs.length) { sel.innerHTML = '<option value="">(Belum ada paket soal)</option>'; rc = null; renderResultsView(); return; }
+    sel.innerHTML = pkgs.map((p) => '<option value="' + p.id + '">' + esc(p.judul) + ' (' + esc(p.mapel) + ')</option>').join('');
+    if (prev && pkgs.some((p) => p.id === prev)) sel.value = prev;
+    if (!rc || rc.pid !== sel.value) { rc = null; renderResultsView(); }
+  }
+
+  async function loadResults(force) {
+    const pid = $('resultPkgSelect').value;
+    if (!pid) return;
+    if (resultBusy) return;
+    if (!force && rc && rc.pid === pid) { renderResultsView(); return; }
+    resultBusy = true;
+    $('resultLoadInfo').innerHTML = loading('Memuat hasil siswa (1 bacaan per siswa)...');
+    try {
+      const hq = role === 'admin'
+        ? query(collection(db, 'hasil'), where('paketId', '==', pid))
+        : query(collection(db, 'hasil'), where('paketId', '==', pid), where('guruId', '==', uidMe));
+      const [hs, s, k] = await Promise.all([getDocs(hq), getDoc(doc(db, 'soal', pid)), getDoc(doc(db, 'kunci', pid))]);
+      let sesiCount = null;
+      if (role === 'admin') {
+        try { sesiCount = (await getCountFromServer(query(collection(db, 'sesi'), where('paketId', '==', pid)))).data().count; } catch (e) { sesiCount = null; }
+      }
+      const items = s.exists() ? (s.data().items || []) : [];
+      const kunci = k.exists() ? (k.data().kunci || {}) : {};
+      const rows = hs.docs.map((d) => {
+        const data = d.data();
+        const sc = PL.scoreAll(items, kunci, data.jawaban);
+        return { id: d.id, data: data, benar: sc.benar, total: sc.total, nilai: sc.nilai };
+      });
+      rows.sort((a, b) => String(a.data.kelas || '').localeCompare(String(b.data.kelas || ''), 'id', { numeric: true }) || String(a.data.nama || '').localeCompare(String(b.data.nama || ''), 'id'));
+      rc = { pid: pid, items: items, kunci: kunci, rows: rows, sesiCount: sesiCount, loadedAt: new Date() };
+      $('resultLoadInfo').innerHTML = '';
+    } catch (e) {
+      $('resultLoadInfo').innerHTML = errBox(e);
+    } finally { resultBusy = false; }
+    renderResultsView();
+  }
+
+  function switchResultSubTab(tab) {
+    $('resTabScore').classList.toggle('active', tab === 'scores');
+    $('resTabAnalysis').classList.toggle('active', tab === 'analysis');
+    $('resSubScores').classList.toggle('hidden', tab !== 'scores');
+    $('resSubAnalysis').classList.toggle('hidden', tab !== 'analysis');
+  }
+
+  function renderResultsView() {
+    const scoreBody = $('resultScoreBody');
+    const anaBody = $('resultAnalysisBody');
+    if (!rc) {
+      $('resultStats').innerHTML = '';
+      scoreBody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Pilih paket lalu klik <strong>Tampilkan / Muat Hasil</strong>. Data baru dibaca dari server saat tombol diklik (hemat kuota).</td></tr>';
+      anaBody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;">-</td></tr>';
+      return;
+    }
+    const done = rc.rows.filter((r) => r.data.selesai);
+    const sc = PL.calcStats(done.map((r) => r.nilai));
+    const running = rc.rows.length - done.length;
+    $('resultStats').innerHTML =
+      '<div class="stat-card"><div class="label">Selesai</div><div class="value">' + done.length + '</div></div>' +
+      '<div class="stat-card"><div class="label">Sedang Mengerjakan</div><div class="value">' + running + '</div></div>' +
+      (role === 'admin' && rc.sesiCount !== null ? '<div class="stat-card"><div class="label">Sudah Memulai (sesi)</div><div class="value">' + rc.sesiCount + '</div></div>' : '') +
+      '<div class="stat-card"><div class="label">Rata-Rata</div><div class="value">' + sc.avg.toFixed(1) + '</div></div>' +
+      '<div class="stat-card"><div class="label">Tertinggi</div><div class="value">' + sc.max.toFixed(1) + '</div></div>' +
+      '<div class="stat-card"><div class="label">Terendah</div><div class="value">' + sc.min.toFixed(1) + '</div></div>';
+    $('resultLoadInfo').innerHTML = '<small class="muted">Dimuat ' + rc.loadedAt.toLocaleTimeString('id-ID') + '. Nilai dihitung di perangkat ini dari jawaban siswa dan kunci. Siswa yang belum memberi data selama 5 menit pertama belum muncul.</small>';
+
+    if (!rc.rows.length) {
+      scoreBody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Belum ada data pengerjaan untuk paket ini.</td></tr>';
+    } else {
+      scoreBody.innerHTML = rc.rows.map((r, i) => {
+        const d = r.data;
+        const badge = d.selesai ? '<span class="badge badge-green">Selesai</span>' : '<span class="badge badge-amber">Mengerjakan</span>';
+        const cls = r.nilai >= 75 ? 'badge-green' : (r.nilai >= 50 ? 'badge-amber' : 'badge-red');
+        return '<tr><td>' + (i + 1) + '</td><td><strong>' + esc(d.nama) + '</strong></td><td>' + esc(d.kelas || '-') + '</td>' +
+          '<td><code>' + esc(d.username || '') + '</code></td><td>' + badge + (d.dirilis ? ' <span class="badge badge-blue" title="Nilai sudah dirilis ke siswa">dirilis</span>' : '') + '</td>' +
+          '<td>' + (d.selesai ? esc(ts(d.selesaiPada)) : esc(ts(d.diperbarui))) + '</td>' +
+          '<td><strong>' + r.benar + '</strong> / ' + r.total + '</td>' +
+          '<td><span class="badge ' + cls + '">' + r.nilai.toFixed(1) + '</span>' + (d.selesai ? '' : ' <small class="muted">sementara</small>') + '</td>' +
+          '<td><div class="btn-group"><button class="btn btn-secondary btn-sm" onclick="openStudentDetail(\'' + r.id + '\')">🔍 Detail</button>' +
+          (role === 'admin' ? '<button class="btn btn-warning btn-sm" onclick="resetSingleResult(\'' + r.id + '\')">🔄 Reset</button>' : '') + '</div></td></tr>';
+      }).join('');
+    }
+
+    if (!rc.items.length) {
+      anaBody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;">Tidak ada soal pada paket ini.</td></tr>';
+      return;
+    }
+    anaBody.innerHTML = rc.items.map((q, idx) => {
+      let ok = 0; const dist = {};
+      done.forEach((r) => {
+        const ans = r.data.jawaban ? r.data.jawaban[q.id] : undefined;
+        if (PL.evaluate(q, ans, rc.kunci[q.id])) ok++;
+        let k = 'Kosong';
+        if (q.type === 'pg' && ans) k = ans;
+        else if (q.type === 'pg_kompleks' && Array.isArray(ans) && ans.length) k = ans.slice().sort().join('+');
+        else if (q.type === 'benar_salah' && Array.isArray(ans)) k = ans.map((x) => x || '-').join('');
+        dist[k] = (dist[k] || 0) + 1;
+      });
+      const wrong = done.length - ok;
+      const pct = done.length ? Math.round(ok / done.length * 100) : 0;
+      let cat = '<span class="badge">-</span>';
+      if (done.length) cat = pct >= 70 ? '<span class="badge badge-green">Mudah</span>' : (pct >= 35 ? '<span class="badge badge-amber">Sedang</span>' : '<span class="badge badge-red">Sukar</span>');
+      const dt = Object.entries(dist).map(([k, v]) => '<span class="code-pill" style="font-size:11px;margin:2px;display:inline-block;">' + esc(k) + ': ' + v + '</span>').join(' ') || '<span class="muted">-</span>';
+      const t = String(q.text || '');
+      return '<tr><td><strong>#' + (idx + 1) + '</strong></td><td>' + PL.typeBadge(q.type) + '</td><td style="max-width:260px;">' + esc(t.slice(0, 95)) + (t.length > 95 ? '...' : '') + '</td>' +
+        '<td><span class="code-pill" style="font-size:11.5px;">' + esc(PL.formatKey(q, rc.kunci[q.id])) + '</span></td>' +
+        '<td style="color:#16a34a;font-weight:700;">' + ok + '</td><td style="color:#dc2626;font-weight:700;">' + wrong + '</td>' +
+        '<td style="min-width:120px;"><div style="font-weight:700;font-size:12.5px;margin-bottom:3px;">' + pct + '%</div><div class="progress-bar"><div class="progress-fill" style="width:' + pct + '%;"></div></div></td>' +
+        '<td>' + cat + '</td><td>' + dt + '</td></tr>';
+    }).join('');
+  }
+
+  function openStudentDetail(hid) {
+    if (!rc) return;
+    const r = rc.rows.find((x) => x.id === hid);
+    if (!r) return;
+    $('sdmTitle').textContent = 'Detail Jawaban: ' + r.data.nama + ' (Nilai: ' + r.nilai.toFixed(1) + ')';
+    $('sdmBody').innerHTML = '<table><thead><tr><th>No</th><th>Tipe</th><th>Soal</th><th>Jawaban Siswa</th><th>Kunci</th><th>Status</th></tr></thead><tbody>' +
+      rc.items.map((q, i) => {
+        const ans = r.data.jawaban ? r.data.jawaban[q.id] : undefined;
+        const ok = PL.evaluate(q, ans, rc.kunci[q.id]);
+        const t = String(q.text || '');
+        return '<tr><td>' + (i + 1) + '</td><td>' + PL.typeBadge(q.type) + '</td><td>' + esc(t.slice(0, 80)) + (t.length > 80 ? '...' : '') + '</td>' +
+          '<td>' + PL.formatAnswer(q, ans) + '</td><td><strong>' + esc(PL.formatKey(q, rc.kunci[q.id])) + '</strong></td>' +
+          '<td>' + (ok ? '<span class="badge badge-green">Benar</span>' : '<span class="badge badge-red">Salah</span>') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    openModal('studentDetailModal');
+  }
+
+  function exportResultsCSV() {
+    if (!rc || !rc.rows.length) { alert('Belum ada data hasil. Klik "Tampilkan / Muat Hasil" lebih dulu.'); return; }
+    const p = getPkg(rc.pid);
+    const rows = [['No', 'Nama', 'Kelas', 'NISN', 'Username', 'Status', 'Benar', 'Total Soal', 'Nilai', 'Waktu Selesai']];
+    rc.rows.forEach((r, i) => rows.push([i + 1, r.data.nama, r.data.kelas || '', r.data.nisn || '', r.data.username || '',
+      r.data.selesai ? 'Selesai' : 'Belum selesai', r.benar, r.total, r.nilai.toFixed(2), r.data.selesai ? ts(r.data.selesaiPada) : '']));
+    downloadCSV(rows, 'hasil_' + safeName(p ? p.judul : 'ujian') + '.csv');
+  }
+
+  async function releaseScores(flag) {
+    if (!rc) { alert('Muat hasil lebih dulu.'); return; }
+    const targets = rc.rows.filter((r) => r.data.selesai);
+    if (!targets.length) { alert('Belum ada siswa yang selesai.'); return; }
+    if (!confirm((flag ? 'Rilis nilai ke ' : 'Tarik kembali nilai dari ') + targets.length + ' siswa? (memakai ' + targets.length + ' penulisan dari kuota harian)')) return;
+    try {
+      for (let i = 0; i < targets.length; i += 400) {
+        const b = writeBatch(db);
+        targets.slice(i, i + 400).forEach((r) => {
+          b.update(doc(db, 'hasil', r.id), flag
+            ? { benar: r.benar, total: r.total, nilai: r.nilai, dirilis: true, dihitung: serverTimestamp() }
+            : { dirilis: false, dihitung: serverTimestamp() });
+        });
+        await b.commit();
+      }
+      targets.forEach((r) => { r.data.dirilis = flag; });
+      renderResultsView();
+      showToast(flag ? 'Nilai dirilis. Siswa melihatnya di dashboard.' : 'Rilis nilai ditarik kembali.');
+    } catch (e) { alert('Gagal: ' + friendlyError(e)); }
+  }
+
+  async function resetSingleResult(hid) {
+    if (role !== 'admin') return;
+    if (!confirm('Reset peserta ini? Sesi dan jawabannya dihapus; peserta bisa mengerjakan ulang dari awal.')) return;
+    try {
+      await deleteInChunks([doc(db, 'hasil', hid), doc(db, 'sesi', hid)]);
+      if (rc) { rc.rows = rc.rows.filter((r) => r.id !== hid); if (rc.sesiCount) rc.sesiCount--; }
+      renderResultsView();
+      showToast('Peserta direset. Bisa mengerjakan ulang.');
+    } catch (e) { alert('Gagal reset: ' + friendlyError(e)); }
+  }
+
+  async function resetAllResultsInPkg() {
+    if (role !== 'admin') return;
+    const pid = $('resultPkgSelect').value;
+    if (!pid) return;
+    if (!confirm('Reset SEMUA peserta pada paket ini? Seluruh sesi dan jawaban dihapus.')) return;
+    try {
+      const h = await getDocs(query(collection(db, 'hasil'), where('paketId', '==', pid)));
+      const s = await getDocs(query(collection(db, 'sesi'), where('paketId', '==', pid)));
+      const refs = h.docs.map((d) => d.ref).concat(s.docs.map((d) => d.ref));
+      await deleteInChunks(refs);
+      rc = null;
+      await loadResults(true);
+      showToast('Seluruh peserta pada paket ini direset (' + refs.length + ' dokumen dihapus).');
+    } catch (e) { alert('Gagal reset: ' + friendlyError(e)); }
+  }
+
+  // ------------------------------------------------------------ antarmuka bagi laman
+  const api = {
+    openPackageModal, savePackage, releaseNewToken, quickEditPin, togglePkgActive, deletePackage,
+    openQuestionManager, closeQuestionManager, openQuestionModal, renderQuestionTypeFields, saveQuestion, deleteQuestion,
+    openImportModal, processImportFile, openPreviewModal, previewPkg, renderPreviewBody,
+    switchResultSubTab, openStudentDetail, exportResultsCSV, releaseScores, resetSingleResult, resetAllResultsInPkg,
+    loadResultsClick: () => loadResults(true), onResultPkgChange: () => { rc = null; renderResultsView(); },
+    closeModal, openModal,
+    downloadTemplate, downloadTemplateWord
+  };
+  return {
+    api, loadPackages, renderPackages, refreshPackages, populateResultPkgSelect, renderResultsView,
+    getPkgs: () => pkgs, getTokens: () => tokenMap, refreshQuestionManager: () => { if (selectedPkgId) renderQuestionManager(); },
+    getSelected: () => selectedPkgId
+  };
+}

@@ -1,0 +1,95 @@
+/* PansaExam - pembungkus Firebase (dimuat sebagai modul ES oleh ketiga laman).
+   SDK dimuat dari CDN resmi Google (gstatic), tidak memakai kuota Firebase Hosting. */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {
+  getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword,
+  signOut, onAuthStateChanged, setPersistence, browserSessionPersistence, browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  initializeFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  query, where, orderBy, limit, writeBatch, serverTimestamp, Timestamp, getCountFromServer
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { firebaseConfig, EMAIL_DOMAIN, NAMA_SEKOLAH, SIMPAN_TIAP_DETIK } from "./firebase-config.js";
+
+export const configOk = !!firebaseConfig.apiKey && !/ISI_/.test(JSON.stringify(firebaseConfig));
+export { NAMA_SEKOLAH, SIMPAN_TIAP_DETIK };
+
+const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+// Deteksi otomatis jaringan sekolah yang memblokir WebChannel -> pakai long polling
+export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+
+export {
+  doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  query, where, orderBy, limit, writeBatch, serverTimestamp, Timestamp, getCountFromServer
+};
+
+export function emailOf(username) {
+  return String(username || "").trim().toLowerCase() + "@" + EMAIL_DOMAIN;
+}
+
+export async function loginWith(username, password, remember) {
+  await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+  const cred = await signInWithEmailAndPassword(auth, emailOf(username), password);
+  return cred.user;
+}
+
+export function logout() { return signOut(auth); }
+export function onUser(cb) { return onAuthStateChanged(auth, cb); }
+
+export async function getProfile(uid) {
+  const s = await getDoc(doc(db, "users", uid));
+  return s.exists() ? { uid: uid, ...s.data() } : null;
+}
+
+// ---- aplikasi kedua: supaya admin tidak ikut logout saat membuat akun orang lain ----
+let secApp = null, secAuth = null;
+function secondary() {
+  if (!secApp) {
+    secApp = initializeApp(firebaseConfig, "sekunder");
+    secAuth = getAuth(secApp);
+  }
+  return secAuth;
+}
+export async function closeSecondary() {
+  if (secAuth) { try { await signOut(secAuth); } catch (e) { /* abaikan */ } }
+}
+
+/** Buat akun login. Jika email sudah ada, coba masuk dengan password yang sama (agar impor bisa dilanjutkan). */
+export async function createOrRecoverAccount(username, password) {
+  const a = secondary();
+  const email = emailOf(username);
+  try {
+    const c = await createUserWithEmailAndPassword(a, email, password);
+    return { uid: c.user.uid, created: true };
+  } catch (e) {
+    if (e && e.code === "auth/email-already-in-use") {
+      const c = await signInWithEmailAndPassword(a, email, password);
+      return { uid: c.user.uid, created: false };
+    }
+    throw e;
+  }
+}
+
+/** Ganti password akun lain (admin tahu password lama yang tersimpan di profil). */
+export async function changeOtherPassword(username, oldPassword, newPassword) {
+  const a = secondary();
+  const c = await signInWithEmailAndPassword(a, emailOf(username), oldPassword);
+  await updatePassword(c.user, newPassword);
+  await signOut(a);
+}
+
+export function friendlyError(e) {
+  const code = (e && (e.code || e.message)) || "";
+  const c = String(code);
+  if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return "Username atau password salah.";
+  if (/too-many-requests/.test(c)) return "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.";
+  if (/network-request-failed|unavailable|offline/.test(c)) return "Tidak ada koneksi internet / server tidak terjangkau. Periksa sinyal lalu coba lagi.";
+  if (/unauthorized-domain/.test(c)) return "Domain situs ini belum diizinkan di Firebase (Authentication > Settings > Authorized domains).";
+  if (/permission-denied|insufficient permissions/i.test(c)) return "Akses ditolak oleh aturan keamanan (Rules). Pastikan Rules sudah di-Publish dan akun memiliki peran yang benar.";
+  if (/resource-exhausted|quota/i.test(c)) return "Kuota harian Firebase gratis habis. Coba lagi setelah reset harian atau hubungi admin.";
+  if (/weak-password/.test(c)) return "Password terlalu lemah (minimal 6 karakter).";
+  if (/email-already-in-use/.test(c)) return "Username sudah dipakai akun lain.";
+  if (/api-key-not-valid|invalid-api-key/.test(c)) return "Konfigurasi Firebase salah (apiKey). Periksa berkas firebase-config.js.";
+  return "Terjadi kesalahan: " + (e && e.message ? e.message : c);
+}

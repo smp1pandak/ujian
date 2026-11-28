@@ -1,0 +1,105 @@
+rules_version = '2';
+// PansaExam - Aturan keamanan Firestore (SMP Negeri 1 Pandak)
+// Tempel seluruh isi berkas ini di Firebase Console > Firestore Database > Rules, lalu klik Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- fungsi bantu ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && me().role == 'admin'; }
+    function isGuru()  { return signedIn() && me().role == 'guru'; }
+    function pkgOf(pid) { return get(/databases/$(database)/documents/paket/$(pid)).data; }
+    function ownsPkg(pid) { return isGuru() && pkgOf(pid).createdBy == request.auth.uid; }
+
+    // ---------- pengguna ----------
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- paket ujian ----------
+    match /paket/{pid} {
+      // siswa hanya melihat paket yang aktif; guru paket miliknya; admin semuanya
+      allow get: if signedIn() && (resource.data.aktif == true || isAdmin() || resource.data.createdBy == request.auth.uid);
+      allow list: if signedIn() && (resource.data.aktif == true || isAdmin() || resource.data.createdBy == request.auth.uid);
+      allow create: if isAdmin()
+        || (isGuru() && request.resource.data.createdBy == request.auth.uid && request.resource.data.aktif == false);
+      allow update: if isAdmin()
+        || (isGuru() && resource.data.createdBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['judul', 'mapel', 'durasi', 'acak', 'jumlahSoal']));
+      allow delete: if isAdmin() || (isGuru() && resource.data.createdBy == request.auth.uid);
+    }
+
+    // ---------- soal (tanpa kunci) ----------
+    match /soal/{pid} {
+      // siswa baru boleh mengunduh soal setelah punya sesi (artinya token benar)
+      allow get: if signedIn() && (
+        isAdmin() || ownsPkg(pid)
+        || exists(/databases/$(database)/documents/sesi/$(pid + '_' + request.auth.uid)));
+      allow write: if isAdmin() || ownsPkg(pid);
+    }
+
+    // ---------- kunci jawaban: hanya admin & guru pemilik ----------
+    match /kunci/{pid} {
+      allow read, write: if isAdmin() || ownsPkg(pid);
+    }
+
+    // ---------- token: hanya admin ----------
+    match /token/{pid} {
+      allow read, write: if isAdmin();
+    }
+
+    // ---------- sesi (mulai ujian) ----------
+    match /sesi/{sid} {
+      allow get: if signedIn() && (isAdmin() || sid.matches('.*_' + request.auth.uid));
+      allow list: if isAdmin();
+      // siswa membuat sesi sekali saja, hanya bila token benar dan paket aktif
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'paketId', 'token', 'mulai', 'durasi'])
+        && request.resource.data.uid == request.auth.uid
+        && sid == request.resource.data.paketId + '_' + request.auth.uid
+        && request.resource.data.mulai == request.time
+        && me().role == 'siswa'
+        && pkgOf(request.resource.data.paketId).aktif == true
+        && request.resource.data.durasi == pkgOf(request.resource.data.paketId).durasi
+        && request.resource.data.token == get(/databases/$(database)/documents/token/$(request.resource.data.paketId)).data.token;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- hasil (jawaban & nilai) ----------
+    match /hasil/{hid} {
+      allow get: if signedIn() && (hid.matches('.*_' + request.auth.uid) || isAdmin() || resource.data.guruId == request.auth.uid);
+      allow list: if signedIn() && (isAdmin() || resource.data.guruId == request.auth.uid);
+
+      // siswa menulis jawabannya sendiri selama waktu ujian berjalan (+ toleransi 5 menit) dan belum dikumpulkan
+      allow create: if signedIn() && me().role == 'siswa'
+        && request.resource.data.keys().hasOnly(['paketId', 'uid', 'guruId', 'nama', 'kelas', 'username', 'nisn',
+                                                  'jawaban', 'ragu', 'selesai', 'mulai', 'diperbarui', 'selesaiPada'])
+        && request.resource.data.uid == request.auth.uid
+        && hid == request.resource.data.paketId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/sesi/$(hid))
+        && request.time <= get(/databases/$(database)/documents/sesi/$(hid)).data.mulai
+                           + duration.value(get(/databases/$(database)/documents/sesi/$(hid)).data.durasi * 60 + 300, 's')
+        && request.resource.data.guruId == pkgOf(request.resource.data.paketId).createdBy;
+
+      allow update: if signedIn() && (
+        isAdmin()
+        // guru pemilik: hanya boleh mengisi/menarik nilai
+        || (isGuru() && resource.data.guruId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['benar', 'total', 'nilai', 'dirilis', 'dihitung']))
+        // siswa: hanya jawaban, belum selesai, dalam batas waktu
+        || (me().role == 'siswa' && resource.data.uid == request.auth.uid && resource.data.selesai == false
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['jawaban', 'ragu', 'selesai', 'diperbarui', 'selesaiPada', 'nama', 'kelas', 'username', 'nisn'])
+            && request.time <= get(/databases/$(database)/documents/sesi/$(hid)).data.mulai
+                               + duration.value(get(/databases/$(database)/documents/sesi/$(hid)).data.durasi * 60 + 300, 's'))
+      );
+      allow delete: if isAdmin();
+    }
+  }
+}
