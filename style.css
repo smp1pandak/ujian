@@ -452,7 +452,7 @@ tr:hover td { background: #fafcff; }
 .math-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 8px; }
 .math-bar button { border: 1px solid var(--border); background: #fff; border-radius: 7px; padding: 4px 9px; font-size: 13px; cursor: pointer; font-family: inherit; }
 .math-bar button:hover { background: #eff6ff; border-color: #93c5fd; }
-.math-prev { border: 1px dashed #93c5fd; background: #f8fbff; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 15px; white-space: pre-wrap; }
+.math-prev { border: 1px dashed #93c5fd; background: #f8fbff; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 15px; }
 .math-prev small { display: block; color: #64748b; font-size: 11.5px; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
 .math-err { color: #b91c1c; font-size: 12.5px; margin-top: 6px; font-weight: 600; }
 .math-help { font-size: 12.5px; color: #475569; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }

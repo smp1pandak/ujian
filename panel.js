@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError
-} from './fb.js';
+} from './fb.js?v=20261128a';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -399,26 +399,42 @@ export function createPanel(ctx) {
     });
     const prev = document.createElement('div');
     prev.id = 'mathPrevWrap';
-    prev.innerHTML = '<div class="math-prev"><small>Pratinjau tampilan di layar siswa</small><div id="mathPrev"></div><div id="mathErr" class="math-err"></div></div>';
+    prev.innerHTML = '<div class="math-prev"><small>Pratinjau: begini tampilan soal di layar siswa</small><div id="mathPrev"></div><div id="mathErr" class="math-err"></div></div>';
     const tg = $('qText').closest('.form-group');
     tg.parentNode.insertBefore(bar, tg.nextSibling);
     const body = $('qDynamicFields');
-    body.parentNode.insertBefore(prev, body);
+    body.parentNode.insertBefore(prev, body.nextSibling);
     modal.addEventListener('focusin', (e) => { if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName) && e.target.type !== 'radio' && e.target.type !== 'checkbox' && e.target.type !== 'hidden') lastField = e.target; });
     modal.addEventListener('input', updateMathPreview);
     modal.addEventListener('change', updateMathPreview);
   }
+  function collectDraft() {
+    const type = $('qType').value, val = (id) => ($(id) ? $(id).value.trim() : '');
+    const q = { type, text: val('qText'), text2: val('qText2'), gambar: PL.safeUrl(val('qGambar')) };
+    if (type === 'pg' || type === 'pg_kompleks') {
+      q.options = { A: val('opt_A'), B: val('opt_B'), C: val('opt_C'), D: val('opt_D') };
+      if (type === 'pg_kompleks' && val('opt_E')) q.options.E = val('opt_E');
+    } else {
+      q.statements = [0, 1, 2].map((i) => ({ text: val('st_text_' + i) }));
+    }
+    return q;
+  }
   function updateMathPreview() {
     const box = $('mathPrev'); if (!box) return;
-    const fields = [$('qText'), $('qText2')].concat(Array.from(document.querySelectorAll('#qDynamicFields input[type=text], #qDynamicFields textarea')));
-    let html = '', errs = [];
-    fields.forEach((f, i) => {
-      if (!f || !f.value.trim()) return;
-      const r = PL.richCheck(f.value);
-      errs = errs.concat(r.errors);
-      html += (i >= 2 ? '<div style="margin-left:14px;">• ' : '<div>') + r.html + '</div>';
-    });
-    box.innerHTML = html || '<span class="muted">Belum ada teks.</span>';
+    const q = collectDraft();
+    let errs = [];
+    const R = (t) => { const r = PL.richCheck(t); errs = errs.concat(r.errors); return r.html; };
+    let html = '<div class="eq-stem" style="white-space:pre-wrap;">' + (q.text ? R(q.text) : '<span class="muted">(teks soal belum diisi)</span>') + '</div>';
+    if (q.gambar) html += '<img class="q-img" src="' + esc(q.gambar) + '" alt="Gambar soal" referrerpolicy="no-referrer" />';
+    if (q.text2) html += '<div class="eq-stem" style="white-space:pre-wrap;">' + R(q.text2) + '</div>';
+    if (q.type === 'pg' || q.type === 'pg_kompleks') {
+      html += '<div>' + Object.keys(q.options).filter((k) => q.options[k]).map((k) =>
+        '<div class="cbt-option"><div class="cbt-key-circle' + (q.type === 'pg_kompleks' ? ' cbt-key-square' : '') + '">' + k + '</div><div>' + R(q.options[k]) + '</div></div>').join('') + '</div>';
+    } else {
+      html += '<table><thead><tr><th style="width:40px;">No</th><th>Pernyataan</th><th style="width:70px;text-align:center;">Benar</th><th style="width:70px;text-align:center;">Salah</th></tr></thead><tbody>' +
+        q.statements.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + (s.text ? R(s.text) : '<span class="muted">-</span>') + '</td><td style="text-align:center;"><input type="radio" disabled /></td><td style="text-align:center;"><input type="radio" disabled /></td></tr>').join('') + '</tbody></table>';
+    }
+    box.innerHTML = html;
     $('mathErr').textContent = errs.length ? 'Rumus perlu diperbaiki: ' + errs.join('  |  ') : '';
   }
 

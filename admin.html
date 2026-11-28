@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="id" translate="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
+  <title>Portal Admin - Asesmen Berbasis Online SMP Negeri 1 Pandak</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="style.css?v=20261128a" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+  <script src="logic.js?v=20261128a"></script>
+<style>
+/* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
+.modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
+.modal>form{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.modal-body{overflow-y:auto;flex:1;min-height:0}
+.modal-header,.modal-footer{flex-shrink:0}
+.pw-wrap{position:relative}.pw-wrap .form-control{padding-right:46px}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;background:transparent;cursor:pointer;border-radius:8px;color:#64748b;display:flex;align-items:center;justify-content:center}
+.pw-eye svg{width:20px;height:20px}
+</style>
+</head>
+<body class="notranslate">
+
+<!-- LOGIN ADMIN -->
+<div id="loginScreen" class="login-wrap">
+  <div class="login-card">
+    <div class="login-brand">
+      <img src="logo.png" alt="Logo SMP Negeri 1 Pandak" />
+      <div><small>Asesmen Berbasis Online</small><strong>SMP Negeri 1 Pandak</strong></div>
+    </div>
+    <h1>Portal Admin</h1>
+    <p class="sub">Kelola paket soal, token, PIN keluar, akun guru/peserta, dan analisis hasil.</p>
+    <div id="cfgBanner" class="cfg-banner hidden">Konfigurasi Firebase belum diisi. Buka berkas <code>firebase-config.js</code> dan isi sesuai panduan.</div>
+    <div id="loginErr" class="err-msg hidden"></div>
+    <form id="loginForm" autocomplete="off">
+      <div class="form-group">
+        <label for="loginUser">Username Admin</label>
+        <input type="text" id="loginUser" class="form-control" required autocapitalize="none" autocorrect="off" spellcheck="false" />
+      </div>
+      <div class="form-group">
+        <label for="loginPass">Password</label>
+        <div class="pw-wrap">
+          <input type="password" id="loginPass" class="form-control" required autocomplete="off" />
+          <button type="button" class="pw-eye" aria-label="Tampilkan / sembunyikan password" title="Tampilkan / sembunyikan password" onclick="var i=document.getElementById('loginPass');var s=i.type==='password';i.type=s?'text':'password';this.querySelector('.eo').style.display=s?'none':'';this.querySelector('.ec').style.display=s?'':'none';">
+            <svg class="eo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="ec" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A10.9 10.9 0 0 1 12 5c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>
+          </button>
+        </div>
+      </div>
+      <button type="submit" id="loginBtn" class="btn btn-primary" style="width:100%;padding:11px;">Masuk Dashboard Admin</button>
+    </form>
+    <div class="demo-box">Akun admin pertama dibuat manual di Firebase Console (lihat panduan Langkah 8).</div>
+  </div>
+</div>
+
+<!-- APP SHELL -->
+<div id="appShell" class="app-shell hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand-logo" src="logo.png" alt="" />
+      <div>
+        <h2>Asesmen Online</h2>
+        <span>Panel Administrator</span>
+      </div>
+    </div>
+    <nav class="nav-list">
+      <button class="nav-btn active" data-view="dashboard" onclick="switchView('dashboard')">📊 Dashboard</button>
+      <button class="nav-btn" data-view="packages" onclick="switchView('packages')">📦 Paket Soal &amp; Token</button>
+      <button class="nav-btn" data-view="users" onclick="switchView('users')">👥 Peserta &amp; Guru</button>
+      <button class="nav-btn" data-view="results" onclick="switchView('results')">📈 Hasil, Analisis &amp; Reset</button>
+      <button class="nav-btn" data-view="settings" onclick="switchView('settings')">⚙️ Backup &amp; Kuota</button>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <strong id="adminName">Administrator</strong>
+        <small>Hak Akses Penuh</small>
+      </div>
+      <button class="btn btn-danger btn-sm" style="width:100%" onclick="doLogout()">Keluar</button>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <h1 id="pageTitle">Dashboard Administrator</h1>
+      <button class="btn btn-secondary btn-sm" onclick="refreshCurrentView()">🔄 Muat Ulang Data</button>
+    </header>
+
+    <div class="content">
+      <!-- DASHBOARD -->
+      <section id="view-dashboard">
+        <div class="stats-grid" id="dashboardStats"></div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Ringkasan Paket Ujian, Token &amp; PIN</h3>
+            <button class="btn btn-primary btn-sm" onclick="switchView('packages').then(function(){openPackageModal()})">+ Buat Paket Baru</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nama Paket</th><th>Mapel</th><th>Pembuat</th><th>Soal</th><th>Token Ujian</th><th>PIN Keluar</th><th>Status</th></tr></thead>
+              <tbody id="dashPkgBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAKET -->
+      <section id="view-packages" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Daftar Paket Soal Ujian</h3>
+            <button class="btn btn-primary" onclick="openPackageModal()">+ Buat Paket Soal</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Paket Soal</th><th>Pembuat</th><th>Durasi &amp; Soal</th><th>Token</th><th>PIN Keluar</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody id="pkgTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="questionManagerCard" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h3 id="qmTitle">Kelola Soal Paket</h3>
+              <small class="muted" id="qmSub"></small>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-primary btn-sm" onclick="openQuestionModal()">+ Tambah Soal Manual</button>
+              <button class="btn btn-success btn-sm" onclick="openImportModal()">📥 Import Word / Excel / CSV</button>
+              <button class="btn btn-warning btn-sm" onclick="openPreviewModal()">👁️ Preview</button>
+              <button class="btn btn-secondary btn-sm" onclick="closeQuestionManager()">Tutup</button>
+            </div>
+          </div>
+          <div id="questionListContainer"></div>
+        </div>
+      </section>
+
+      <!-- USERS -->
+      <section id="view-users" class="hidden">
+        <div class="tabs">
+          <button class="tab-btn active" id="tabBtnStudents" onclick="switchUserTab('students')">🎓 Data Peserta (Siswa)</button>
+          <button class="tab-btn" id="tabBtnTeachers" onclick="switchUserTab('teachers')">👨‍🏫 Data Guru</button>
+        </div>
+        <div id="usersInfo" style="margin-bottom:10px;"></div>
+
+        <div id="userTabStudents" class="card">
+          <div class="card-header">
+            <h3>Manajemen Peserta Ujian</h3>
+            <div class="btn-group">
+              <input type="text" id="searchStudent" class="form-control" placeholder="Cari nama / kelas / username..." style="width:240px;" oninput="renderUsers()" />
+              <button class="btn btn-success btn-sm" onclick="openImportUsers('siswa')">📥 Import Siswa (Excel/CSV)</button>
+              <button class="btn btn-secondary btn-sm" onclick="downloadAccounts('siswa')">⬇️ Daftar Akun (CSV)</button>
+              <button class="btn btn-primary btn-sm" onclick="openUserModal('siswa')">+ Tambah Peserta</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>No</th><th>Nama Peserta</th><th>NISN / ID</th><th>Kelas</th><th>Username</th><th>Password Awal</th><th>Aksi</th></tr></thead>
+              <tbody id="studentTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="userTabTeachers" class="card hidden">
+          <div class="card-header">
+            <h3>Manajemen Akun Guru</h3>
+            <div class="btn-group">
+              <button class="btn btn-success btn-sm" onclick="openImportUsers('guru')">📥 Import Guru (Excel/CSV)</button>
+              <button class="btn btn-secondary btn-sm" onclick="downloadAccounts('guru')">⬇️ Daftar Akun (CSV)</button>
+              <button class="btn btn-primary btn-sm" onclick="openUserModal('guru')">+ Tambah Guru</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>No</th><th>Nama Guru</th><th>Mata Pelajaran</th><th>Username</th><th>Password Awal</th><th>Aksi</th></tr></thead>
+              <tbody id="teacherTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- HASIL -->
+      <section id="view-results" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Hasil Pengerjaan &amp; Analisis Jawaban Tiap Nomor</h3>
+            <div class="btn-group">
+              <select id="resultPkgSelect" class="form-control" style="width:290px;" onchange="onResultPkgChange()"></select>
+              <button class="btn btn-primary btn-sm" onclick="loadResultsClick()">📥 Tampilkan / Muat Hasil</button>
+              <button class="btn btn-success btn-sm" onclick="exportResultsCSV()">⬇️ Export Nilai CSV</button>
+            </div>
+          </div>
+          <div class="alert alert-info" style="font-size:13px;">
+            Data hasil dibaca dari server <strong>hanya saat tombol Muat diklik</strong> (1 bacaan per siswa). Hindari memuat berulang-ulang saat ujian berlangsung agar kuota gratis aman.
+          </div>
+          <div class="btn-group" style="margin-bottom:14px;">
+            <button class="btn btn-warning btn-sm" onclick="releaseScores(true)">📣 Rilis Nilai ke Siswa</button>
+            <button class="btn btn-outline btn-sm" onclick="releaseScores(false)">Tarik Kembali Nilai</button>
+            <button class="btn btn-danger btn-sm" onclick="resetAllResultsInPkg()">🔄 Reset Semua Peserta Paket Ini</button>
+          </div>
+          <div id="resultLoadInfo" style="margin-bottom:10px;"></div>
+          <div class="stats-grid" id="resultStats"></div>
+
+          <div class="tabs">
+            <button class="tab-btn active" id="resTabScore" onclick="switchResultSubTab('scores')">📋 Daftar Nilai &amp; Reset Peserta</button>
+            <button class="tab-btn" id="resTabAnalysis" onclick="switchResultSubTab('analysis')">🔬 Analisis Jawaban Tiap Nomor</button>
+          </div>
+          <div id="resSubScores" class="table-wrap">
+            <table>
+              <thead><tr><th>No</th><th>Nama Peserta</th><th>Kelas</th><th>Username</th><th>Status</th><th>Waktu</th><th>Benar / Soal</th><th>Nilai</th><th>Aksi</th></tr></thead>
+              <tbody id="resultScoreBody"></tbody>
+            </table>
+          </div>
+          <div id="resSubAnalysis" class="table-wrap hidden">
+            <table>
+              <thead><tr><th>No</th><th>Tipe Soal</th><th>Cuplikan Soal</th><th>Kunci</th><th>Benar</th><th>Salah</th><th>% Ketuntasan</th><th>Kategori</th><th>Distribusi Jawaban</th></tr></thead>
+              <tbody id="resultAnalysisBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- BACKUP & KUOTA -->
+      <section id="view-settings" class="hidden">
+        <div class="card">
+          <div class="card-header"><h3>Backup &amp; Restore Paket Soal</h3></div>
+          <div class="alert alert-info">
+            Backup berisi paket, soal, <strong>kunci jawaban</strong>, dan token. Simpan berkas hanya di tempat aman dan <strong>jangan diunggah ke GitHub</strong>. Hasil siswa dibackup lewat tombol Export Nilai CSV di menu Hasil.
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" onclick="exportBackup()">⬇️ Unduh Backup Semua Paket (.json)</button>
+            <label class="btn btn-secondary" style="cursor:pointer;">⬆️ Restore Paket dari Backup (.json)
+              <input type="file" accept=".json" style="display:none" onchange="importBackup(this)" />
+            </label>
+          </div>
+          <div id="backupInfo" style="margin-top:12px;"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Kuota Gratis Firebase (Spark)</h3></div>
+          <ul style="padding-left:20px;line-height:1.9;font-size:14px;">
+            <li>Batas harian: <strong>50.000 bacaan</strong>, <strong>20.000 tulisan</strong>, 20.000 hapus. Reset sekitar pukul 14.00&ndash;15.00 WIB.</li>
+            <li>Perkiraan 1 sesi ujian 672 siswa: &plusmn;15.000 bacaan dan &plusmn;7.500 tulisan. Maksimal <strong>2 sesi per siswa per hari</strong>.</li>
+            <li>Memuat daftar 672 siswa atau hasil 672 siswa = &plusmn;672 bacaan setiap kali. Gunakan seperlunya.</li>
+            <li>Pantau pemakaian: Firebase Console &rarr; Firestore Database &rarr; tab <strong>Usage</strong>.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- MODAL: PAKET -->
+<div id="packageModal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header">
+      <h3 id="pkgModalTitle">Buat Paket Soal Baru</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('packageModal')">✕</button>
+    </div>
+    <form id="packageForm" onsubmit="savePackage(event)">
+      <div class="modal-body">
+        <input type="hidden" id="pkgId" />
+        <div class="form-group">
+          <label>Judul Paket Ujian</label>
+          <input type="text" id="pkgTitle" class="form-control" placeholder="Contoh: ASAS Matematika Kelas IX" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Mata Pelajaran</label>
+            <input type="text" id="pkgMapel" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label>Durasi Ujian (Menit)</label>
+            <input type="number" id="pkgDuration" class="form-control" min="1" max="300" value="60" required />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Token Ujian</label>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="pkgToken" class="form-control" required style="text-transform:uppercase;" />
+              <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('pkgToken').value=PL.genToken()">Acak</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>PIN Keluar (setelah selesai)</label>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="pkgExitPin" class="form-control" required />
+              <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('pkgExitPin').value=PL.genPin()">Acak</button>
+            </div>
+          </div>
+        </div>
+        <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgAcak" checked /> Acak urutan soal untuk setiap siswa</label>
+        <label class="check-row"><input type="checkbox" id="pkgActive" /> Aktifkan paket (langsung terlihat di dashboard siswa)</label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('packageModal')">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan Paket</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: SOAL -->
+<div id="questionModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="qModalTitle">Tambah Soal Model TKA</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('questionModal')">✕</button>
+    </div>
+    <form id="questionForm" onsubmit="saveQuestion(event)">
+      <div class="modal-body">
+        <input type="hidden" id="qId" />
+        <div class="form-group">
+          <label>Model / Tipe Soal TKA</label>
+          <select id="qType" class="form-control" onchange="renderQuestionTypeFields()">
+            <option value="pg">1. Pilihan Ganda (ABCD - 1 Jawaban Benar)</option>
+            <option value="pg_kompleks">2. Pilihan Ganda Kompleks (Jawaban Benar Lebih dari 1)</option>
+            <option value="benar_salah">3. Benar / Salah (3 Pernyataan)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Teks / Stimulus Soal</label>
+          <textarea id="qText" class="form-control" placeholder="Tuliskan teks pertanyaan atau stimulus soal di sini..." required></textarea>
+        </div>
+        <div class="form-group">
+          <label>URL Gambar Soal (opsional)</label>
+          <input type="text" id="qGambar" class="form-control" placeholder="https://... (alamat gambar di internet)" />
+        </div>
+        <div id="qDynamicFields"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('questionModal')">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan Soal</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: IMPORT SOAL -->
+<div id="importModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Import Soal dari Word (.docx/.doc) atau Excel/CSV</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('importModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-info">Unduh template agar struktur 3 tipe soal TKA terbaca sempurna. Kolom <code>GAMBAR</code> (opsional) berisi alamat gambar.</div>
+      <div class="btn-group" style="margin-bottom:16px;">
+        <button class="btn btn-success btn-sm" onclick="downloadTemplate('soal','xlsx')">📄 Template Excel (.xlsx)</button>
+        <button class="btn btn-secondary btn-sm" onclick="downloadTemplate('soal','csv')">📄 Template CSV (.csv)</button>
+        <button class="btn btn-primary btn-sm" onclick="downloadTemplateWord()">📘 Template Word (.doc)</button>
+      </div>
+      <div class="form-group">
+        <label>Pilih File Soal (.xlsx, .xls, .csv, .docx, .doc, .txt)</label>
+        <input type="file" id="importFileInput" class="form-control" accept=".xlsx,.xls,.csv,.docx,.doc,.txt" />
+      </div>
+      <div id="importResult"></div>
+      <div class="card" style="background:#f8fafc;padding:14px;font-size:12.5px;margin-bottom:0;">
+        <strong>Format singkat Word (.docx / .doc):</strong>
+        <pre style="margin-top:6px;white-space:pre-wrap;font-family:monospace;color:#334155;">[PG]
+Teks soal...
+A. Opsi A
+B. Opsi B
+C. Opsi C
+D. Opsi D
+KUNCI: B
+
+[PG_KOMPLEKS]
+Teks soal...
+A. ... (sampai E, E opsional)
+KUNCI: A,C
+
+[BENAR_SALAH]
+Teks pengantar...
+1. Pernyataan pertama
+2. Pernyataan kedua
+3. Pernyataan ketiga
+KUNCI: B,S,B</pre>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('importModal')">Tutup</button>
+      <button id="btnDoImport" class="btn btn-primary" onclick="processImportFile()">📥 Proses Import Soal</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PREVIEW -->
+<div id="previewModal" class="modal-backdrop hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 id="previewModalTitle">Preview Paket Soal</h3>
+      <div class="btn-group">
+        <label class="check-row"><input type="checkbox" id="previewShowKey" checked onchange="renderPreviewBody()" /> Tampilkan Kunci</label>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('previewModal')">✕</button>
+      </div>
+    </div>
+    <div class="modal-body" id="previewModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('previewModal')">Tutup Preview</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: USER -->
+<div id="userModal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header">
+      <h3 id="userModalTitle">Tambah Pengguna</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('userModal')">✕</button>
+    </div>
+    <form id="userForm" onsubmit="saveUser(event)">
+      <div class="modal-body">
+        <input type="hidden" id="uRole" />
+        <input type="hidden" id="uId" />
+        <div id="uErr" class="err-msg hidden"></div>
+        <div class="form-group">
+          <label>Nama Lengkap</label>
+          <input type="text" id="uNama" class="form-control" required />
+        </div>
+        <div id="uStudentExtra">
+          <div class="form-grid">
+            <div class="form-group"><label>NISN / Nomor Peserta</label><input type="text" id="uNisn" class="form-control" /></div>
+            <div class="form-group"><label>Kelas</label><input type="text" id="uKelas" class="form-control" placeholder="IX A" /></div>
+          </div>
+        </div>
+        <div id="uTeacherExtra" class="hidden">
+          <div class="form-group"><label>Mata Pelajaran Diampu</label><input type="text" id="uMapel" class="form-control" placeholder="Matematika" /></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Username Login</label>
+            <input type="text" id="uUsername" class="form-control" required autocapitalize="none" />
+            <small class="muted" id="uUserHint">Huruf kecil/angka/titik, 3&ndash;40 karakter.</small>
+          </div>
+          <div class="form-group">
+            <label id="uPassLabel">Password (min. 6 karakter)</label>
+            <input type="text" id="uPassword" class="form-control" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('userModal')">Batal</button>
+        <button type="submit" id="btnSaveUser" class="btn btn-primary">Simpan Data</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: IMPORT AKUN -->
+<div id="importUserModal" class="modal-backdrop hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 id="iuTitle">Import Akun dari Excel / CSV</h3>
+      <button class="btn btn-outline btn-sm" id="iuCloseX" onclick="closeImportUsers()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-info" id="iuHelp"></div>
+      <div class="btn-group" style="margin-bottom:14px;">
+        <button class="btn btn-success btn-sm" onclick="downloadTemplate(iuRole,'xlsx')">📄 Template Excel (.xlsx)</button>
+        <button class="btn btn-secondary btn-sm" onclick="downloadTemplate(iuRole,'csv')">📄 Template CSV (.csv)</button>
+      </div>
+      <div class="form-group">
+        <label>Pilih file (.xlsx, .xls, .csv)</label>
+        <input type="file" id="iuFile" class="form-control" accept=".xlsx,.xls,.csv" onchange="iuRead()" />
+      </div>
+      <div id="iuPreview"></div>
+      <div class="progress-wrap hidden" id="iuProgWrap">
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;"><strong id="iuProgText">0 / 0</strong><span id="iuProgPct">0%</span></div>
+        <div class="progress-bar"><div class="progress-fill" id="iuProgFill" style="width:0%;"></div></div>
+      </div>
+      <div class="log-box hidden" id="iuLog"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="iuDownloadBtn" onclick="iuDownloadResult()" disabled>⬇️ Unduh Daftar Akun Hasil Impor</button>
+      <button class="btn btn-warning hidden" id="iuStopBtn" onclick="iuStop()">⏹ Hentikan</button>
+      <button class="btn btn-primary" id="iuStartBtn" onclick="iuStart()" disabled>🚀 Buat Akun</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: DETAIL -->
+<div id="studentDetailModal" class="modal-backdrop hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 id="sdmTitle">Detail Jawaban Peserta</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('studentDetailModal')">✕</button>
+    </div>
+    <div class="modal-body" id="sdmBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('studentDetailModal')">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
+  serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
+  createOrRecoverAccount, changeOtherPassword, closeSecondary
+} from './fb.js?v=20261128a';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261128a';
+
+const PL = window.PL;
+window.PL = PL;
+const esc = PL.esc;
+const $ = (id) => document.getElementById(id);
+let P = null, me = null, handling = null, currentView = 'dashboard';
+let users = { siswa: [], guru: [] };
+let usersLoaded = false;
+let userTab = 'siswa';
+
+if (!configOk) $('cfgBanner').classList.remove('hidden');
+
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('loginErr').classList.add('hidden');
+  if (!configOk) { $('loginErr').textContent = 'Konfigurasi Firebase belum diisi (firebase-config.js).'; $('loginErr').classList.remove('hidden'); return; }
+  const btn = $('loginBtn');
+  btn.disabled = true; btn.textContent = 'Memeriksa...';
+  try { await loginWith($('loginUser').value.trim().toLowerCase(), $('loginPass').value, true); }
+  catch (err) { $('loginErr').textContent = friendlyError(err); $('loginErr').classList.remove('hidden'); }
+  finally { btn.disabled = false; btn.textContent = 'Masuk Dashboard Admin'; }
+});
+
+onUser(async (user) => {
+  if (!user) {
+    handling = null; me = null; P = null;
+    $('appShell').classList.add('hidden');
+    $('loginScreen').classList.remove('hidden');
+    return;
+  }
+  if (handling === user.uid) return;
+  handling = user.uid;
+  try {
+    const prof = await getProfile(user.uid);
+    if (!prof || prof.role !== 'admin') {
+      await logout();
+      $('loginErr').textContent = 'Akun ini bukan akun admin atau profilnya belum dibuat (lihat panduan Langkah 8).';
+      $('loginErr').classList.remove('hidden');
+      return;
+    }
+    me = prof;
+    P = createPanel({ role: 'admin', uid: user.uid, nama: prof.nama || 'Admin' });
+    Object.assign(window, P.api);
+    $('loginScreen').classList.add('hidden');
+    $('appShell').classList.remove('hidden');
+    $('adminName').textContent = prof.nama || 'Administrator';
+    switchView('dashboard');
+  } catch (err) {
+    $('loginErr').textContent = friendlyError(err);
+    $('loginErr').classList.remove('hidden');
+    handling = null;
+  }
+});
+
+window.doLogout = async () => { await logout(); $('loginPass').value = ''; users = { siswa: [], guru: [] }; usersLoaded = false; };
+
+const TITLES = {
+  dashboard: 'Dashboard Administrator', packages: 'Manajemen Paket Soal, Token & PIN Keluar',
+  users: 'Manajemen Peserta & Guru', results: 'Hasil Ujian, Analisis & Reset Peserta', settings: 'Backup & Kuota'
+};
+
+window.switchView = async function (view) {
+  currentView = view;
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  ['dashboard', 'packages', 'users', 'results', 'settings'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== view));
+  $('pageTitle').textContent = TITLES[view];
+  await window.refreshCurrentView();
+};
+
+window.refreshCurrentView = async function () {
+  if (!P) return;
+  try {
+    if (currentView === 'dashboard') await renderDashboard();
+    else if (currentView === 'packages') { await P.refreshPackages(); P.refreshQuestionManager(); }
+    else if (currentView === 'users') await loadUsers(true);
+    else if (currentView === 'results') { await P.loadPackages(); P.populateResultPkgSelect(); }
+  } catch (e) { showToast(friendlyError(e)); }
+};
+
+// ---------------------------------------------------------------- dashboard
+async function count(q) { return (await getCountFromServer(q)).data().count; }
+
+async function renderDashboard() {
+  $('dashboardStats').innerHTML = '<div class="loading-row" style="grid-column:1/-1;"><span class="spinner"></span> Memuat ringkasan...</div>';
+  $('dashPkgBody').innerHTML = '';
+  await P.loadPackages();
+  const pk = P.getPkgs(), tk = P.getTokens();
+  let nSiswa = '-', nGuru = '-', nSelesai = '-';
+  try {
+    [nSiswa, nGuru, nSelesai] = await Promise.all([
+      count(query(collection(db, 'users'), where('role', '==', 'siswa'))),
+      count(query(collection(db, 'users'), where('role', '==', 'guru'))),
+      count(query(collection(db, 'hasil'), where('selesai', '==', true)))
+    ]);
+  } catch (e) { showToast(friendlyError(e)); }
+  const totalQ = pk.reduce((s, p) => s + (p.jumlahSoal || 0), 0);
+  $('dashboardStats').innerHTML =
+    '<div class="stat-card"><div class="label">Total Paket Ujian</div><div class="value">' + pk.length + '</div></div>' +
+    '<div class="stat-card"><div class="label">Total Butir Soal</div><div class="value">' + totalQ + '</div></div>' +
+    '<div class="stat-card"><div class="label">Total Peserta</div><div class="value">' + nSiswa + '</div></div>' +
+    '<div class="stat-card"><div class="label">Total Guru</div><div class="value">' + nGuru + '</div></div>' +
+    '<div class="stat-card"><div class="label">Ujian Diselesaikan</div><div class="value">' + nSelesai + '</div></div>';
+  $('dashPkgBody').innerHTML = pk.length ? pk.map((p) => '<tr><td><strong>' + esc(p.judul) + '</strong></td><td>' + esc(p.mapel) + '</td><td>' + esc(p.createdByName || 'Admin') + '</td>' +
+    '<td>' + (p.jumlahSoal || 0) + ' soal</td><td>' + (tk[p.id] ? '<span class="code-pill">' + esc(tk[p.id]) + '</span>' : '<span class="badge badge-red">belum ada</span>') + '</td>' +
+    '<td><span class="code-pill" style="background:#fef3c7;border-color:#fcd34d;">' + esc(p.exitPin) + '</span></td>' +
+    '<td>' + (p.aktif ? '<span class="badge badge-green">Aktif</span>' : '<span class="badge badge-red">Nonaktif</span>') + '</td></tr>').join('')
+    : '<tr><td colspan="7" class="muted" style="text-align:center">Belum ada paket soal.</td></tr>';
+}
+
+// ---------------------------------------------------------------- pengguna
+async function loadUsers(force) {
+  if (usersLoaded && !force) { renderUsers(); return; }
+  $('studentTableBody').innerHTML = '<tr><td colspan="7"><div class="loading-row"><span class="spinner"></span> Memuat akun (1 bacaan per akun)...</div></td></tr>';
+  try {
+    const [s, g] = await Promise.all([
+      getDocs(query(collection(db, 'users'), where('role', '==', 'siswa'))),
+      getDocs(query(collection(db, 'users'), where('role', '==', 'guru')))
+    ]);
+    const mk = (snap) => snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+    const byKelas = (a, b) => String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true }) || String(a.nama || '').localeCompare(String(b.nama || ''), 'id');
+    users.siswa = mk(s).sort(byKelas);
+    users.guru = mk(g).sort((a, b) => String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
+    usersLoaded = true;
+    $('usersInfo').innerHTML = '<small class="muted">' + users.siswa.length + ' siswa, ' + users.guru.length + ' guru dimuat (' + (users.siswa.length + users.guru.length) + ' bacaan). Klik "Muat Ulang Data" untuk memuat lagi.</small>';
+  } catch (e) {
+    $('studentTableBody').innerHTML = '<tr><td colspan="7"><div class="err-msg">' + esc(friendlyError(e)) + '</div></td></tr>';
+    return;
+  }
+  renderUsers();
+}
+
+window.switchUserTab = function (tab) {
+  userTab = tab === 'students' ? 'siswa' : 'guru';
+  $('tabBtnStudents').classList.toggle('active', userTab === 'siswa');
+  $('tabBtnTeachers').classList.toggle('active', userTab === 'guru');
+  $('userTabStudents').classList.toggle('hidden', userTab !== 'siswa');
+  $('userTabTeachers').classList.toggle('hidden', userTab !== 'guru');
+};
+
+window.renderUsers = function () {
+  const q = ($('searchStudent').value || '').toLowerCase();
+  const all = users.siswa.filter((s) => !q || (s.nama || '').toLowerCase().includes(q) || (s.kelas || '').toLowerCase().includes(q) || (s.username || '').toLowerCase().includes(q));
+  const LIM = 250;
+  const rows = all.slice(0, LIM);
+  $('studentTableBody').innerHTML = rows.length ? rows.map((s, i) => '<tr><td>' + (i + 1) + '</td><td><strong>' + esc(s.nama) + '</strong></td><td>' + esc(s.nisn || '-') + '</td><td>' + esc(s.kelas || '-') + '</td>' +
+    '<td><code>' + esc(s.username) + '</code></td><td><code>' + esc(s.passwordAwal || '-') + '</code></td>' +
+    '<td><div class="btn-group"><button class="btn btn-secondary btn-sm" onclick="openUserModal(\'siswa\',\'' + s.uid + '\')">Edit</button>' +
+    '<button class="btn btn-danger btn-sm" onclick="deleteUser(\'siswa\',\'' + s.uid + '\')">Hapus</button></div></td></tr>').join('') +
+    (all.length > LIM ? '<tr><td colspan="7" class="muted" style="text-align:center;">Menampilkan ' + LIM + ' dari ' + all.length + ' siswa. Gunakan kolom pencarian untuk menemukan siswa lain.</td></tr>' : '')
+    : '<tr><td colspan="7" class="muted" style="text-align:center;">Tidak ada data peserta.</td></tr>';
+  $('teacherTableBody').innerHTML = users.guru.length ? users.guru.map((t, i) => '<tr><td>' + (i + 1) + '</td><td><strong>' + esc(t.nama) + '</strong></td><td>' + esc(t.mapel || '-') + '</td>' +
+    '<td><code>' + esc(t.username) + '</code></td><td><code>' + esc(t.passwordAwal || '-') + '</code></td>' +
+    '<td><div class="btn-group"><button class="btn btn-secondary btn-sm" onclick="openUserModal(\'guru\',\'' + t.uid + '\')">Edit</button>' +
+    '<button class="btn btn-danger btn-sm" onclick="deleteUser(\'guru\',\'' + t.uid + '\')">Hapus</button></div></td></tr>').join('')
+    : '<tr><td colspan="6" class="muted" style="text-align:center;">Tidak ada data guru.</td></tr>';
+};
+
+window.openUserModal = function (role, uid) {
+  $('uRole').value = role; $('uId').value = uid || '';
+  $('uErr').classList.add('hidden');
+  $('uStudentExtra').classList.toggle('hidden', role !== 'siswa');
+  $('uTeacherExtra').classList.toggle('hidden', role !== 'guru');
+  if (uid) {
+    const u = users[role].find((x) => x.uid === uid);
+    if (!u) return;
+    $('userModalTitle').textContent = role === 'siswa' ? 'Edit Peserta' : 'Edit Guru';
+    $('uNama').value = u.nama || ''; $('uUsername').value = u.username; $('uUsername').readOnly = true;
+    $('uUserHint').textContent = 'Username tidak dapat diubah. Untuk username baru, buat akun baru.';
+    $('uPassword').value = ''; $('uPassword').required = false;
+    $('uPassLabel').textContent = 'Password baru (kosongkan jika tidak diganti)';
+    $('uNisn').value = u.nisn || ''; $('uKelas').value = u.kelas || ''; $('uMapel').value = u.mapel || '';
+  } else {
+    $('userModalTitle').textContent = role === 'siswa' ? 'Tambah Peserta Baru' : 'Tambah Guru Baru';
+    $('userForm').reset(); $('uRole').value = role; $('uId').value = '';
+    $('uUsername').readOnly = false; $('uPassword').required = true;
+    $('uUserHint').textContent = 'Huruf kecil/angka/titik, 3–40 karakter.';
+    $('uPassLabel').textContent = 'Password (min. 6 karakter)';
+    $('uPassword').value = PL.randomCode(role === 'siswa' ? 6 : 8);
+  }
+  openModal('userModal');
+};
+
+window.saveUser = async function (e) {
+  e.preventDefault();
+  const role = $('uRole').value, uid = $('uId').value;
+  const nama = $('uNama').value.trim();
+  const username = $('uUsername').value.trim().toLowerCase();
+  const pass = $('uPassword').value.trim();
+  const extra = role === 'siswa' ? { nisn: $('uNisn').value.trim(), kelas: $('uKelas').value.trim() } : { mapel: $('uMapel').value.trim() };
+  const err = (m) => { $('uErr').textContent = m; $('uErr').classList.remove('hidden'); };
+  $('uErr').classList.add('hidden');
+  const btn = $('btnSaveUser'); btn.disabled = true;
+  try {
+    if (uid) {
+      const u = users[role].find((x) => x.uid === uid);
+      const upd = Object.assign({ nama }, extra);
+      if (pass) {
+        if (pass.length < 6) { err('Password minimal 6 karakter.'); return; }
+        if (!u.passwordAwal) { err('Password lama tidak tersimpan sehingga tidak dapat diganti dari panel ini.'); return; }
+        await changeOtherPassword(u.username, u.passwordAwal, pass);
+        upd.passwordAwal = pass;
+      }
+      await updateDoc(doc(db, 'users', uid), upd);
+      Object.assign(u, upd);
+      showToast('Data pengguna diperbarui.');
+    } else {
+      if (!PL.validUsername(username)) { err('Username tidak valid (3–40 karakter: huruf kecil, angka, titik, garis bawah, tanda hubung).'); return; }
+      if (pass.length < 6) { err('Password minimal 6 karakter.'); return; }
+      if ([].concat(users.siswa, users.guru).some((x) => x.username === username)) { err('Username sudah dipakai.'); return; }
+      const r = await createOrRecoverAccount(username, pass);
+      const prof = Object.assign({ role, nama, username, passwordAwal: pass, dibuat: serverTimestamp() }, extra);
+      await setDoc(doc(db, 'users', r.uid), prof);
+      users[role].push(Object.assign({ uid: r.uid }, prof));
+      await closeSecondary();
+      showToast('Akun berhasil dibuat.');
+    }
+    closeModal('userModal');
+    renderUsers();
+  } catch (ex) {
+    err(friendlyError(ex));
+  } finally { btn.disabled = false; }
+};
+
+window.deleteUser = async function (role, uid) {
+  const u = users[role].find((x) => x.uid === uid);
+  if (!u) return;
+  if (!confirm('Hapus pengguna "' + u.nama + '"?\n\nProfil dihapus sehingga akun tidak bisa dipakai lagi. (Catatan: nama login tetap terdaftar di Firebase Authentication; untuk memakai username yang sama lagi, buat akun dengan password yang sama.)')) return;
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+    users[role] = users[role].filter((x) => x.uid !== uid);
+    renderUsers();
+    showToast('Pengguna dihapus.');
+  } catch (e) { alert(friendlyError(e)); }
+};
+
+window.downloadAccounts = function (role) {
+  const list = users[role];
+  if (!list.length) { alert('Belum ada data. Buka menu ini dan tunggu daftar termuat.'); return; }
+  const rows = role === 'siswa'
+    ? [['Nama', 'Kelas', 'NISN', 'Username', 'Password']].concat(list.map((u) => [u.nama, u.kelas || '', u.nisn || '', u.username, u.passwordAwal || '']))
+    : [['Nama', 'Mapel', 'Username', 'Password']].concat(list.map((u) => [u.nama, u.mapel || '', u.username, u.passwordAwal || '']));
+  downloadCSV(rows, 'akun_' + role + '.csv');
+};
+
+// ---------------------------------------------------------------- import akun massal
+window.iuRole = 'siswa';
+let iu = { list: [], running: false, stop: false, done: [] };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+window.openImportUsers = async function (role) {
+  window.iuRole = role;
+  $('iuTitle').textContent = role === 'siswa' ? 'Import Akun Siswa dari Excel / CSV' : 'Import Akun Guru dari Excel / CSV';
+  $('iuHelp').innerHTML = role === 'siswa'
+    ? 'Kolom: <strong>NAMA, NISN, KELAS</strong>, (opsional) USERNAME dan PASSWORD. Jika dikosongkan, username = NISN dan password = 6 karakter acak.'
+    : 'Kolom: <strong>NAMA, MAPEL</strong>, (opsional) USERNAME dan PASSWORD. Jika dikosongkan, username dibuat dari nama (contoh <code>budi.s</code>) dan password = 8 karakter acak.';
+  $('iuFile').value = ''; $('iuPreview').innerHTML = '';
+  $('iuProgWrap').classList.add('hidden'); $('iuLog').classList.add('hidden'); $('iuLog').textContent = '';
+  $('iuStartBtn').disabled = true; $('iuDownloadBtn').disabled = true; $('iuStopBtn').classList.add('hidden');
+  iu = { list: [], running: false, stop: false, done: [] };
+  openModal('importUserModal');
+  if (!usersLoaded) await loadUsers(false);
+};
+
+window.closeImportUsers = function () {
+  if (iu.running && !confirm('Pembuatan akun sedang berjalan. Yakin menutup? (proses berhenti, bisa dilanjutkan dengan mengimpor berkas yang sama)')) return;
+  iu.stop = true;
+  closeModal('importUserModal');
+};
+
+window.iuRead = async function () {
+  const f = $('iuFile').files && $('iuFile').files[0];
+  if (!f) return;
+  try {
+    const rows = await readTableFile(f);
+    const taken = [].concat(users.siswa, users.guru).map((u) => u.username);
+    const res = PL.parseUserRows(rows, window.iuRole, taken);
+    iu.list = res.list;
+    const errs = res.errors;
+    $('iuPreview').innerHTML = '<div class="alert alert-info"><strong>' + res.list.length + '</strong> akun siap dibuat' + (errs.length ? ', <strong style="color:#b91c1c;">' + errs.length + '</strong> baris dilewati.' : '.') +
+      ' Perkiraan waktu: ' + Math.max(1, Math.round(res.list.length * 0.6 / 60)) + ' menit. <strong>Jangan tutup halaman</strong> selama proses.</div>' +
+      (errs.length ? '<div class="log-box" style="max-height:140px;margin-bottom:10px;">' + esc(errs.join('\n')) + '</div>' : '') +
+      (res.list.length ? '<div class="table-scroll-y table-wrap"><table><thead><tr><th>#</th><th>Nama</th><th>' + (window.iuRole === 'siswa' ? 'Kelas' : 'Mapel') + '</th><th>Username</th><th>Password</th></tr></thead><tbody>' +
+        res.list.slice(0, 60).map((u, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(window.iuRole === 'siswa' ? u.kelas : u.mapel) + '</td><td><code>' + esc(u.username) + '</code></td><td><code>' + esc(u.password) + '</code></td></tr>').join('') +
+        (res.list.length > 60 ? '<tr><td colspan="5" class="muted" style="text-align:center;">... dan ' + (res.list.length - 60) + ' lainnya</td></tr>' : '') + '</tbody></table></div>' : '');
+    $('iuStartBtn').disabled = !res.list.length;
+  } catch (e) {
+    $('iuPreview').innerHTML = '<div class="err-msg">' + esc(e.code ? friendlyError(e) : e.message) + '</div>';
+    $('iuStartBtn').disabled = true;
+  }
+};
+
+function iuLog(msg) {
+  const box = $('iuLog');
+  box.classList.remove('hidden');
+  box.textContent += msg + '\n';
+  box.scrollTop = box.scrollHeight;
+}
+window.iuStop = function () { iu.stop = true; };
+
+window.iuStart = async function () {
+  if (!iu.list.length || iu.running) return;
+  if (!confirm('Buat ' + iu.list.length + ' akun sekarang?')) return;
+  iu.running = true; iu.stop = false; iu.done = [];
+  $('iuStartBtn').disabled = true; $('iuStopBtn').classList.remove('hidden'); $('iuFile').disabled = true;
+  $('iuProgWrap').classList.remove('hidden'); $('iuLog').textContent = '';
+  const role = window.iuRole;
+  let ok = 0, skip = 0, fail = 0, n = 0;
+  for (const u of iu.list) {
+    if (iu.stop) { iuLog('Dihentikan oleh admin.'); break; }
+    n++;
+    try {
+      let r, tries = 0;
+      for (;;) {
+        try { r = await createOrRecoverAccount(u.username, u.password); break; }
+        catch (e) {
+          if (e && e.code === 'auth/too-many-requests' && tries < 3) { tries++; iuLog('Firebase membatasi sementara, menunggu 20 detik (' + tries + '/3)...'); await sleep(20000); continue; }
+          throw e;
+        }
+      }
+      if (!r.created) {
+        const ex = await getDoc(doc(db, 'users', r.uid));
+        if (ex.exists()) { skip++; iuLog('= ' + u.username + ' sudah terdaftar, dilewati'); continue; }
+        iuLog('~ ' + u.username + ' akun sudah ada tanpa profil, dilengkapi');
+      }
+      const prof = { role, nama: u.nama, username: u.username, passwordAwal: u.password, dibuat: serverTimestamp() };
+      if (role === 'siswa') { prof.nisn = u.nisn || ''; prof.kelas = u.kelas || ''; } else prof.mapel = u.mapel || '';
+      await setDoc(doc(db, 'users', r.uid), prof);
+      users[role].push(Object.assign({ uid: r.uid }, prof));
+      iu.done.push(u); ok++;
+    } catch (e) {
+      fail++;
+      iuLog('! ' + u.username + ' gagal: ' + (e && e.code ? e.code : (e && e.message)));
+    }
+    const pct = Math.round(n / iu.list.length * 100);
+    $('iuProgText').textContent = n + ' / ' + iu.list.length + ' (dibuat ' + ok + ', dilewati ' + skip + ', gagal ' + fail + ')';
+    $('iuProgPct').textContent = pct + '%';
+    $('iuProgFill').style.width = pct + '%';
+    await sleep(120);
+  }
+  await closeSecondary();
+  iu.running = false; $('iuStopBtn').classList.add('hidden'); $('iuFile').disabled = false;
+  iuLog('Selesai: dibuat ' + ok + ', dilewati ' + skip + ', gagal ' + fail + '.');
+  $('iuDownloadBtn').disabled = !iu.done.length;
+  $('iuStartBtn').disabled = false;
+  window.renderUsers();
+  showToast('Impor selesai: ' + ok + ' akun dibuat.' + (fail ? ' ' + fail + ' gagal (lihat log).' : ''));
+};
+
+window.iuDownloadResult = function () {
+  const role = window.iuRole;
+  const rows = role === 'siswa'
+    ? [['Nama', 'Kelas', 'NISN', 'Username', 'Password']].concat(iu.done.map((u) => [u.nama, u.kelas || '', u.nisn || '', u.username, u.password]))
+    : [['Nama', 'Mapel', 'Username', 'Password']].concat(iu.done.map((u) => [u.nama, u.mapel || '', u.username, u.password]));
+  downloadCSV(rows, 'akun_baru_' + role + '.csv');
+};
+
+// ---------------------------------------------------------------- backup
+function plain(v) {
+  if (v && typeof v.toMillis === 'function') return { __ts: v.toMillis() };
+  if (Array.isArray(v)) return v.map(plain);
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach((k) => { o[k] = plain(v[k]); }); return o; }
+  return v;
+}
+
+window.exportBackup = async function () {
+  $('backupInfo').innerHTML = '<div class="loading-row"><span class="spinner"></span> Menyusun backup...</div>';
+  try {
+    await P.loadPackages();
+    const out = { versi: 1, dibuat: new Date().toISOString(), paket: [] };
+    for (const p of P.getPkgs()) {
+      const [s, k, t] = await Promise.all([getDoc(doc(db, 'soal', p.id)), getDoc(doc(db, 'kunci', p.id)), getDoc(doc(db, 'token', p.id))]);
+      const pd = Object.assign({}, p); delete pd.id;
+      out.paket.push({ id: p.id, paket: plain(pd), soal: s.exists() ? plain(s.data()) : null, kunci: k.exists() ? plain(k.data()) : null, token: t.exists() ? t.data() : null });
+    }
+    triggerDownload(JSON.stringify(out, null, 2), 'backup_paket_' + new Date().toISOString().slice(0, 10) + '.json', 'application/json');
+    $('backupInfo').innerHTML = '<div class="alert alert-info">Backup ' + out.paket.length + ' paket berhasil diunduh. Simpan di tempat aman (berisi kunci jawaban).</div>';
+  } catch (e) { $('backupInfo').innerHTML = '<div class="err-msg">' + esc(friendlyError(e)) + '</div>'; }
+};
+
+window.importBackup = async function (input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!data || !Array.isArray(data.paket)) throw new Error('Struktur berkas backup tidak dikenali.');
+    if (!confirm('Pulihkan ' + data.paket.length + ' paket? Paket dengan ID yang sama akan ditimpa.')) return;
+    for (const p of data.paket) {
+      const b = writeBatch(db);
+      const pd = Object.assign({}, p.paket); delete pd.dibuat; pd.dibuat = serverTimestamp();
+      b.set(doc(db, 'paket', p.id), pd);
+      if (p.soal) { const s = Object.assign({}, p.soal); delete s.diperbarui; s.diperbarui = serverTimestamp(); b.set(doc(db, 'soal', p.id), s); }
+      if (p.kunci) b.set(doc(db, 'kunci', p.id), p.kunci);
+      if (p.token) b.set(doc(db, 'token', p.id), p.token);
+      await b.commit();
+    }
+    showToast('Restore selesai: ' + data.paket.length + ' paket.');
+    $('backupInfo').innerHTML = '<div class="alert alert-info">Restore selesai (' + data.paket.length + ' paket).</div>';
+  } catch (e) { alert('Gagal restore: ' + (e && e.code ? friendlyError(e) : e.message)); }
+};
+</script>
+</body>
+</html>
