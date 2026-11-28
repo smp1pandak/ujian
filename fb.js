@@ -2,14 +2,14 @@
    SDK dimuat dari CDN resmi Google (gstatic), tidak memakai kuota Firebase Hosting. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
-  getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword,
+  getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword, deleteUser,
   signOut, onAuthStateChanged, setPersistence, browserSessionPersistence, browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   initializeFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, writeBatch, serverTimestamp, Timestamp, getCountFromServer
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig, EMAIL_DOMAIN, NAMA_SEKOLAH, SIMPAN_TIAP_DETIK } from "./firebase-config.js?v=20261128a";
+import { firebaseConfig, EMAIL_DOMAIN, NAMA_SEKOLAH, SIMPAN_TIAP_DETIK } from "./firebase-config.js?v=20261128b";
 
 export const configOk = !!firebaseConfig.apiKey && !/ISI_/.test(JSON.stringify(firebaseConfig));
 export { NAMA_SEKOLAH, SIMPAN_TIAP_DETIK };
@@ -71,6 +71,25 @@ export async function createOrRecoverAccount(username, password) {
     }
     throw e;
   }
+}
+
+/** Hapus akun login (admin tahu password yang tersimpan). Gagal diam-diam bila password tidak cocok. */
+export async function deleteAccount(username, password) {
+  const a = secondary();
+  const c = await signInWithEmailAndPassword(a, emailOf(username), password);
+  await deleteUser(c.user);
+}
+
+/** Ganti username: buat akun baru, lalu hapus akun lama. Mengembalikan uid baru. */
+export async function renameAccount(oldUsername, oldPassword, newUsername, newPassword) {
+  const a = secondary();
+  await signInWithEmailAndPassword(a, emailOf(oldUsername), oldPassword);   // pastikan password lama benar
+  await signOut(a);
+  const c = await createUserWithEmailAndPassword(a, emailOf(newUsername), newPassword);
+  const uid = c.user.uid;
+  await signOut(a);
+  try { await deleteAccount(oldUsername, oldPassword); } catch (e) { /* akun lama tersisa di Authentication, tidak berbahaya */ }
+  return uid;
 }
 
 /** Ganti password akun lain (admin tahu password lama yang tersimpan di profil). */

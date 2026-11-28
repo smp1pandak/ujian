@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261128a" />
+  <link rel="stylesheet" href="style.css?v=20261128b" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261128a"></script>
+  <script src="logic.js?v=20261128b"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -501,9 +501,9 @@ KUNCI: B,S,B</pre>
 import {
   configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
   serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
-  createOrRecoverAccount, changeOtherPassword, closeSecondary
-} from './fb.js?v=20261128a';
-import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261128a';
+  createOrRecoverAccount, changeOtherPassword, closeSecondary, renameAccount, deleteAccount
+} from './fb.js?v=20261128b';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261128b';
 
 const PL = window.PL;
 window.PL = PL;
@@ -670,8 +670,8 @@ window.openUserModal = function (role, uid) {
     const u = users[role].find((x) => x.uid === uid);
     if (!u) return;
     $('userModalTitle').textContent = role === 'siswa' ? 'Edit Peserta' : 'Edit Guru';
-    $('uNama').value = u.nama || ''; $('uUsername').value = u.username; $('uUsername').readOnly = true;
-    $('uUserHint').textContent = 'Username tidak dapat diubah. Untuk username baru, buat akun baru.';
+    $('uNama').value = u.nama || ''; $('uUsername').value = u.username; $('uUsername').readOnly = false;
+    $('uUserHint').textContent = 'Username boleh diganti. Peserta yang sudah punya data ujian harus di-reset dulu.';
     $('uPassword').value = ''; $('uPassword').required = false;
     $('uPassLabel').textContent = 'Password baru (kosongkan jika tidak diganti)';
     $('uNisn').value = u.nisn || ''; $('uKelas').value = u.kelas || ''; $('uMapel').value = u.mapel || '';
@@ -700,15 +700,34 @@ window.saveUser = async function (e) {
     if (uid) {
       const u = users[role].find((x) => x.uid === uid);
       const upd = Object.assign({ nama }, extra);
-      if (pass) {
-        if (pass.length < 6) { err('Password minimal 6 karakter.'); return; }
-        if (!u.passwordAwal) { err('Password lama tidak tersimpan sehingga tidak dapat diganti dari panel ini.'); return; }
-        await changeOtherPassword(u.username, u.passwordAwal, pass);
-        upd.passwordAwal = pass;
+      if (pass && pass.length < 6) { err('Password minimal 6 karakter.'); return; }
+      if (username !== u.username) {
+        // ---- ganti username (= buat akun login baru, hapus yang lama)
+        if (!PL.validUsername(username)) { err('Username tidak valid (3–40 karakter: huruf kecil, angka, titik, garis bawah, tanda hubung).'); return; }
+        if ([].concat(users.siswa, users.guru).some((x) => x.username === username)) { err('Username sudah dipakai.'); return; }
+        if (!u.passwordAwal) { err('Password lama tidak tersimpan, sehingga username tidak dapat diganti. Hapus akun ini lalu buat akun baru.'); return; }
+        const used = await getDocs(query(collection(db, 'hasil'), where('uid', '==', uid)));
+        if (!used.empty) { err('Peserta ini sudah punya data ujian. Reset dulu di menu Hasil, atau buat akun baru.'); return; }
+        if (!confirm('Ganti username "' + u.username + '" menjadi "' + username + '"?\nAkun login lama akan dihapus dan diganti akun baru.')) return;
+        const newPass = pass || u.passwordAwal;
+        const newUid = await renameAccount(u.username, u.passwordAwal, username, newPass);
+        const prof = Object.assign({}, u, upd, { username, passwordAwal: newPass });
+        delete prof.uid;
+        await setDoc(doc(db, 'users', newUid), prof);
+        await deleteDoc(doc(db, 'users', uid));
+        users[role] = users[role].filter((x) => x.uid !== uid);
+        users[role].push(Object.assign({ uid: newUid }, prof));
+        showToast('Username diganti menjadi ' + username + '.');
+      } else {
+        if (pass) {
+          if (!u.passwordAwal) { err('Password lama tidak tersimpan sehingga tidak dapat diganti dari panel ini.'); return; }
+          await changeOtherPassword(u.username, u.passwordAwal, pass);
+          upd.passwordAwal = pass;
+        }
+        await updateDoc(doc(db, 'users', uid), upd);
+        Object.assign(u, upd);
+        showToast('Data pengguna diperbarui.');
       }
-      await updateDoc(doc(db, 'users', uid), upd);
-      Object.assign(u, upd);
-      showToast('Data pengguna diperbarui.');
     } else {
       if (!PL.validUsername(username)) { err('Username tidak valid (3–40 karakter: huruf kecil, angka, titik, garis bawah, tanda hubung).'); return; }
       if (pass.length < 6) { err('Password minimal 6 karakter.'); return; }
@@ -730,9 +749,10 @@ window.saveUser = async function (e) {
 window.deleteUser = async function (role, uid) {
   const u = users[role].find((x) => x.uid === uid);
   if (!u) return;
-  if (!confirm('Hapus pengguna "' + u.nama + '"?\n\nProfil dihapus sehingga akun tidak bisa dipakai lagi. (Catatan: nama login tetap terdaftar di Firebase Authentication; untuk memakai username yang sama lagi, buat akun dengan password yang sama.)')) return;
+  if (!confirm('Hapus pengguna "' + u.nama + '"?\n\nProfil dan akun login akan dihapus.')) return;
   try {
     await deleteDoc(doc(db, 'users', uid));
+    if (u.passwordAwal) { try { await deleteAccount(u.username, u.passwordAwal); await closeSecondary(); } catch (e) { /* akun login tersisa, tidak berbahaya */ } }
     users[role] = users[role].filter((x) => x.uid !== uid);
     renderUsers();
     showToast('Pengguna dihapus.');
