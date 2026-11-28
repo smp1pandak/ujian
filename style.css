@@ -436,3 +436,24 @@ tr:hover td { background: #fafcff; }
   .bs-table td { padding: 10px 8px; font-size: 14px; }
 }
 @media print { .sidebar, .topbar, .btn, .btn-group { display: none !important; } }
+
+/* form di dalam modal harus ikut flex agar isi bisa di-scroll dan tombol Simpan selalu terlihat */
+.modal > form { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.modal { max-height: 92vh; max-height: 92dvh; }
+.modal-footer { flex-shrink: 0; position: sticky; bottom: 0; }
+.modal-header { flex-shrink: 0; }
+/* ikon mata pada kolom password */
+.pw-wrap { position: relative; }
+.pw-wrap .form-control { padding-right: 46px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; background: transparent; cursor: pointer; border-radius: 8px; color: #64748b; display: flex; align-items: center; justify-content: center; }
+.pw-eye:hover { background: #f1f5f9; color: #1e3a8a; }
+.pw-eye svg { width: 20px; height: 20px; }
+/* alat bantu rumus */
+.math-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 8px; }
+.math-bar button { border: 1px solid var(--border); background: #fff; border-radius: 7px; padding: 4px 9px; font-size: 13px; cursor: pointer; font-family: inherit; }
+.math-bar button:hover { background: #eff6ff; border-color: #93c5fd; }
+.math-prev { border: 1px dashed #93c5fd; background: #f8fbff; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 15px; white-space: pre-wrap; }
+.math-prev small { display: block; color: #64748b; font-size: 11.5px; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
+.math-err { color: #b91c1c; font-size: 12.5px; margin-top: 6px; font-weight: 600; }
+.math-help { font-size: 12.5px; color: #475569; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+.math-help code { background: #e2e8f0; padding: 1px 5px; border-radius: 4px; }

@@ -358,6 +358,68 @@ export function createPanel(ctx) {
     d.className = 'form-group';
     d.innerHTML = '<label>Teks Lanjutan setelah Gambar (opsional)</label><textarea id="qText2" class="form-control" placeholder="Contoh: Luas persegi tersebut adalah ..."></textarea>';
     g.parentNode.insertBefore(d, g.nextSibling);
+    setupMath(d);
+  }
+
+  const MATH_BTNS = [
+    ['a/b', '\\frac{}{}', 'Pecahan'], ['x²', '^{}', 'Pangkat'], ['x₂', '_{}', 'Indeks bawah'], ['√', '\\sqrt{}', 'Akar'],
+    ['×', ' \\times ', 'Kali'], ['÷', ' \\div ', 'Bagi'], ['·', ' \\cdot ', 'Titik kali'], ['±', ' \\pm ', 'Plus minus'],
+    ['≤', ' \\leq ', 'Kurang dari sama dengan'], ['≥', ' \\geq ', 'Lebih dari sama dengan'], ['≠', ' \\neq ', 'Tidak sama dengan'],
+    ['π', '\\pi ', 'Pi'], ['°', '^{\\circ}', 'Derajat']
+  ];
+  let lastField = null;
+  function setupMath(afterGroup) {
+    const modal = $('questionModal');
+    if (!modal || $('mathBar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'mathBar';
+    bar.innerHTML = '<div class="math-help"><strong>Menulis rumus matematika</strong> (klik tombol di bawah untuk menyisipkan, atau ketik sendiri):' +
+      '<details style="margin-top:6px;"><summary style="cursor:pointer;color:#1d4ed8;">Lihat contoh penulisan</summary><div style="line-height:1.9;margin-top:6px;">' +
+      'Pecahan: <code>\\frac{1}{2}</code> &nbsp; Pangkat: <code>2^{3}</code> &nbsp; Akar: <code>\\sqrt{16}</code><br>' +
+      'Kali: <code>\\times</code> &nbsp; Bagi: <code>\\div</code> &nbsp; Titik kali: <code>\\cdot</code><br>' +
+      'Contoh lengkap: <code>\\frac{8^{3} \\times 4^{4}}{16^{3}}</code><br>' +
+      'Pecahan campuran: <code>2\\frac{1}{3}</code> &nbsp; Desimal: <code>0,5</code> &nbsp; Persen: <code>25\\%</code><br>' +
+      'Tanda <code>\\</code> (garis miring terbalik) wajib ada di depan frac, sqrt, times, div. Bagian yang merah di Pratinjau berarti rumus salah.' +
+      '</div></details></div><div class="math-bar"></div>';
+    const barBtns = bar.querySelector('.math-bar');
+    MATH_BTNS.forEach((b) => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = b[0]; btn.title = b[2];
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        const el = lastField && modal.contains(lastField) ? lastField : $('qText');
+        const v = el.value, s = el.selectionStart == null ? v.length : el.selectionStart, e2 = el.selectionEnd == null ? s : el.selectionEnd;
+        const ins = b[1], caret = ins.indexOf('{}');
+        el.value = v.slice(0, s) + ins + v.slice(e2);
+        const pos = s + (caret >= 0 ? caret + 1 : ins.length);
+        el.focus(); el.setSelectionRange(pos, pos);
+        updateMathPreview();
+      });
+      barBtns.appendChild(btn);
+    });
+    const prev = document.createElement('div');
+    prev.id = 'mathPrevWrap';
+    prev.innerHTML = '<div class="math-prev"><small>Pratinjau tampilan di layar siswa</small><div id="mathPrev"></div><div id="mathErr" class="math-err"></div></div>';
+    const tg = $('qText').closest('.form-group');
+    tg.parentNode.insertBefore(bar, tg.nextSibling);
+    const body = $('qDynamicFields');
+    body.parentNode.insertBefore(prev, body);
+    modal.addEventListener('focusin', (e) => { if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName) && e.target.type !== 'radio' && e.target.type !== 'checkbox' && e.target.type !== 'hidden') lastField = e.target; });
+    modal.addEventListener('input', updateMathPreview);
+    modal.addEventListener('change', updateMathPreview);
+  }
+  function updateMathPreview() {
+    const box = $('mathPrev'); if (!box) return;
+    const fields = [$('qText'), $('qText2')].concat(Array.from(document.querySelectorAll('#qDynamicFields input[type=text], #qDynamicFields textarea')));
+    let html = '', errs = [];
+    fields.forEach((f, i) => {
+      if (!f || !f.value.trim()) return;
+      const r = PL.richCheck(f.value);
+      errs = errs.concat(r.errors);
+      html += (i >= 2 ? '<div style="margin-left:14px;">• ' : '<div>') + r.html + '</div>';
+    });
+    box.innerHTML = html || '<span class="muted">Belum ada teks.</span>';
+    $('mathErr').textContent = errs.length ? 'Rumus perlu diperbaiki: ' + errs.join('  |  ') : '';
   }
 
   function bodyHTML(q, showKey) {
@@ -417,11 +479,11 @@ export function createPanel(ctx) {
       if (!q) return;
       $('qModalTitle').textContent = 'Edit Soal Model TKA';
       $('qId').value = q.id; $('qType').value = q.type; $('qText').value = q.text; $('qGambar').value = q.gambar || ''; ensureText2(); $('qText2').value = q.text2 || '';
-      renderQuestionTypeFields(q);
+      renderQuestionTypeFields(q); updateMathPreview();
     } else {
       $('qModalTitle').textContent = 'Tambah Soal Model TKA';
       $('qId').value = ''; $('qType').value = 'pg'; $('qText').value = ''; $('qGambar').value = ''; ensureText2(); $('qText2').value = '';
-      renderQuestionTypeFields(null);
+      renderQuestionTypeFields(null); updateMathPreview();
     }
     openModal('questionModal');
   }

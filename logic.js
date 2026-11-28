@@ -23,22 +23,77 @@
     return /^https?:\/\/\S+$/i.test(u) ? u : '';
   }
 
-  // teks aman + rumus (LaTeX sederhana: \frac{1}{2}, \sqrt{16}, 2^{3}, atau $...$) bila KaTeX termuat
-  var MATH_RE = /\$([^$\n]+)\$|(\\[a-zA-Z]+(?:\{[^{}]*\}|\[[^\]]*\])*|[A-Za-z0-9)]+[\^_]\{[^{}]*\}(?:[\^_]\{[^{}]*\})*)/g;
-  function rich(text) {
-    text = String(text === null || text === undefined ? '' : text);
-    var K = (typeof window !== 'undefined') ? window.katex : (typeof katex !== 'undefined' ? katex : null);
-    if (!K) return esc(text);
-    var out = '', last = 0, m;
-    MATH_RE.lastIndex = 0;
-    while ((m = MATH_RE.exec(text))) {
-      out += esc(text.slice(last, m.index));
-      try { out += K.renderToString(m[1] !== undefined ? m[1] : m[2], { throwOnError: true, output: 'html' }); }
-      catch (e) { out += esc(m[0]); }
-      last = m.index + m[0].length;
+  // teks aman + rumus. Dikenali: \frac{a}{b}, \sqrt{x}, \times, \div, \cdot, x^{2}, x_{2}, atau $...$.
+  // Kesalahan umum "frac{1}{2}" (tanpa \) diperbaiki otomatis saat ditampilkan.
+  function fixBare(t) { return t.replace(/(^|[^\\A-Za-z])(frac|sqrt|dfrac)(?=\s*\{)/g, '$1\\$2'); }
+  function readGroup(t, i) { // t[i] == '{' -> indeks setelah '}' penutup seimbang, atau -1
+    var d = 0;
+    for (var k = i; k < t.length; k++) {
+      if (t[k] === '{') d++;
+      else if (t[k] === '}') { d--; if (d === 0) return k + 1; }
     }
-    return out + esc(text.slice(last));
+    return -1;
   }
+  function mathAt(t, i) { // panjang satu satuan rumus yang mulai di i, atau 0
+    var m, j;
+    if (t[i] === '\\') {
+      m = /^\\[a-zA-Z]+/.exec(t.slice(i)); if (!m) return 0;
+      j = i + m[0].length;
+      for (;;) {
+        var p = j; while (t[p] === ' ') p++;
+        if (t[p] === '{') { var e = readGroup(t, p); if (e < 0) break; j = e; }
+        else if (t[p] === '[' && /^\\sqrt$/.test(m[0])) { var c = t.indexOf(']', p); if (c < 0) break; j = c + 1; }
+        else break;
+      }
+      return j - i;
+    }
+    m = /^[A-Za-z0-9)]+(?=[\^_]\{)/.exec(t.slice(i));
+    if (m) {
+      j = i + m[0].length;
+      while ((t[j] === '^' || t[j] === '_') && t[j + 1] === '{') { var e2 = readGroup(t, j + 1); if (e2 < 0) break; j = e2; }
+      return j - i;
+    }
+    return 0;
+  }
+  function richParts(text) { // -> [{m:bool, s:string}]
+    var t = fixBare(String(text === null || text === undefined ? '' : text));
+    var parts = [], buf = '', i = 0;
+    function flush() { if (buf) { parts.push({ m: false, s: buf }); buf = ''; } }
+    while (i < t.length) {
+      if (t[i] === '$') {
+        var c = t.indexOf('$', i + 1);
+        if (c > i + 1 && t.slice(i + 1, c).indexOf('\n') < 0) { flush(); parts.push({ m: true, s: t.slice(i + 1, c) }); i = c + 1; continue; }
+      }
+      var n = mathAt(t, i);
+      if (n) {
+        var end = i + n;
+        for (;;) { // gabungkan rumus yang berdekatan: "\frac{1}{2} + \frac{1}{4}", "\sqrt{16} = 4"
+          var mt = /^(\s*[=+\-*\/<>]\s*)/.exec(t.slice(end)), k = end;
+          if (mt) k += mt[0].length; else { var sp = /^\s*/.exec(t.slice(end))[0].length; k += sp; }
+          var n2 = mathAt(t, k);
+          if (n2) { end = k + n2; continue; }
+          if (mt) { var num = /^[0-9][0-9.,]*|^[A-Za-z]\b/.exec(t.slice(k)); if (num) { end = k + num[0].length; continue; } }
+          break;
+        }
+        flush(); parts.push({ m: true, s: t.slice(i, end) }); i = end; continue;
+      }
+      buf += t[i]; i++;
+    }
+    flush();
+    return parts;
+  }
+  function richCheck(text) { // -> {html, errors:[]}
+    var K = (typeof window !== 'undefined') ? window.katex : (typeof katex !== 'undefined' ? katex : null);
+    var out = '', errors = [];
+    richParts(text).forEach(function (p) {
+      if (!p.m) { out += esc(p.s); return; }
+      if (!K) { out += esc(p.s); return; }
+      try { out += K.renderToString(p.s.replace(/,(?=\d)/g, '{,}'), { throwOnError: true, output: 'html' }); }
+      catch (e) { errors.push(p.s); out += '<span style="color:#b91c1c;background:#fee2e2;border-radius:3px;padding:0 3px;" title="Rumus salah">' + esc(p.s) + '</span>'; }
+    });
+    return { html: out, errors: errors };
+  }
+  function rich(text) { return richCheck(text).html; }
 
   // ---------- label & tampilan ----------
   function typeLabel(t) {
@@ -488,7 +543,7 @@
 
   root_export({
     esc: esc, uid: uid, safeUrl: safeUrl,
-    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, formatKey: formatKey, formatAnswer: formatAnswer,
+    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, richCheck: richCheck, formatKey: formatKey, formatAnswer: formatAnswer,
     splitQuestions: splitQuestions, joinQuestions: joinQuestions,
     evaluate: evaluate, scoreAll: scoreAll, isAnswered: isAnswered, calcStats: calcStats,
     seededShuffle: seededShuffle, randomCode: randomCode, genToken: genToken, genPin: genPin,
