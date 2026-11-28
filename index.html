@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261128b" />
-  <script src="logic.js?v=20261128b"></script>
+  <link rel="stylesheet" href="style.css?v=20261128c" />
+  <script src="logic.js?v=20261128c"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -135,7 +135,8 @@
         <span><i class="dot" style="background:#fff;border:2px solid #cbd5e1;"></i> Belum</span>
         <span><i class="dot" style="background:#fff;border:2px solid #2563eb;"></i> Aktif</span>
       </div>
-      <button class="btn btn-danger" style="width:100%;padding:11px;" onclick="openFinishConfirmModal()">✅ Selesai &amp; Kumpulkan</button>
+      <button id="btnFinish" class="btn btn-danger" style="width:100%;padding:11px;" onclick="openFinishConfirmModal()">✅ Selesai &amp; Kumpulkan</button>
+      <div id="gateNote" class="muted hidden" style="font-size:12px;text-align:center;margin-top:6px;"></div>
     </aside>
   </div>
 </div>
@@ -222,6 +223,8 @@
     <div class="lock-icon" style="background:#dcfce7;color:#16a34a;">✓</div>
     <h2 style="margin-bottom:6px;">Ujian Telah Selesai!</h2>
     <p class="muted" style="font-size:14px;margin-bottom:18px;" id="lockSummaryText"></p>
+    <button id="btnBackHome" type="button" class="btn btn-primary" style="width:100%;padding:12px;" onclick="showPinBox()">🏠 Kembali ke Beranda</button>
+    <div id="pinBox" class="hidden">
     <div class="alert alert-info" style="text-align:left;font-size:13px;">
       <strong>Kunci Aplikasi Aktif:</strong> Panggil pengawas untuk memasukkan <strong>PIN Keluar</strong> agar kembali ke Dashboard.
     </div>
@@ -232,6 +235,7 @@
       <div id="pinErrorMsg" style="color:#dc2626;font-size:13px;margin-bottom:10px;font-weight:600;" class="hidden">PIN salah! Minta PIN keluar yang benar kepada pengawas.</div>
       <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">🔓 Buka Kunci &amp; Kembali ke Dashboard</button>
     </form>
+    </div>
   </div>
 </div>
 
@@ -239,7 +243,7 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261128b';
+} from './fb.js?v=20261128c';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -358,7 +362,9 @@ window.renderDashboard = async function renderDashboard() {
   grid.innerHTML = '<div class="loading-row" style="grid-column:1/-1;"><span class="spinner"></span> Memuat paket ujian...</div>';
   try {
     const qs = await getDocs(query(collection(db, 'paket'), where('aktif', '==', true)));
-    paketList = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const actNow = lsGet(LS.active(me.uid));
+    paketList = qs.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .filter((p) => PL.kelasMatch(me.kelas, p.kelasTarget) || (actNow && actNow.pkgId === p.id));
     statusMap = {};
     await Promise.all(paketList.map(async (p) => {
       const hid = p.id + '_' + me.uid;
@@ -376,7 +382,7 @@ window.renderDashboard = async function renderDashboard() {
     return;
   }
   if (!paketList.length) {
-    grid.innerHTML = '<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted);">Belum ada paket soal yang aktif saat ini. Tunggu pengumuman dari pengawas, lalu klik <strong>Muat Ulang Paket</strong>.</div>';
+    grid.innerHTML = '<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted);">Belum ada paket soal yang aktif untuk kelas Anda saat ini. Tunggu pengumuman dari pengawas, lalu klik <strong>Muat Ulang Paket</strong>.</div>';
     return;
   }
   grid.innerHTML = paketList.map((p) => {
@@ -515,7 +521,7 @@ async function beginExam(pkg, token) {
     }
   }
 
-  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, jumlahSoal: pkg.jumlahSoal || items.length } });
+  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, kumpulSisa: pkg.kumpulSisa || 0, jumlahSoal: pkg.jumlahSoal || items.length } });
   saveLocal();
   startExamUI();
 }
@@ -564,10 +570,38 @@ function startExamUI() {
 
 function remainingSec() { return Math.ceil((exam.endMs - (Date.now() + exam.offsetMs)) / 1000); }
 
+function submitOpenInSec() { // detik lagi tombol Kumpulkan aktif (0 = sudah aktif)
+  const gate = Math.max(0, (exam.pkg.kumpulSisa || 0)) * 60;
+  if (gate <= 0) return 0;               // 0 = boleh mengumpulkan kapan saja
+  return Math.max(0, remainingSec() - gate);
+}
+function fmtMS(sec) { const m = Math.floor(sec / 60), r = sec % 60; return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0'); }
+function applySubmitGate() {
+  if (!exam) return;
+  const wait = submitOpenInSec();
+  const fin = $('btnFinish');
+  if (fin) {
+    fin.disabled = wait > 0;
+    fin.innerHTML = wait > 0 ? '🔒 Kumpul aktif dalam ' + fmtMS(wait) : '✅ Selesai &amp; Kumpulkan';
+  }
+  const note = $('gateNote');
+  if (note) {
+    const g = exam.pkg.kumpulSisa || 0;
+    note.classList.toggle('hidden', !(g > 0 && wait > 0));
+    note.textContent = 'Tombol Kumpulkan aktif pada ' + g + ' menit terakhir.';
+  }
+  if (exam.idx === exam.items.length - 1) {
+    const nx = $('btnNext');
+    nx.disabled = wait > 0;
+    nx.textContent = wait > 0 ? '🔒 Selesai aktif dalam ' + fmtMS(wait) : 'Selesai Ujian ✓';
+  }
+}
+
 function tick() {
   if (!exam || exam.finishing) return;
   const rem = remainingSec();
   updateTimerDisplay(rem);
+  applySubmitGate();
   if (rem <= 0) { clearInterval(exam.timerId); submitExam(true); }
 }
 
@@ -663,7 +697,9 @@ function renderCurrentQuestion() {
   } else {
     btnNext.textContent = 'Soal Berikutnya →'; btnNext.className = 'btn btn-primary';
     btnNext.onclick = () => goQuestion(1);
+    btnNext.disabled = false;
   }
+  applySubmitGate();
 
   const ans = exam.answers[q.id];
   let instr = '', body = '';
@@ -738,6 +774,7 @@ function renderNavGrid() {
 // ------------------------------------------------------------------ SELESAI & KIRIM
 window.openFinishConfirmModal = function () {
   if (!exam) return;
+  if (submitOpenInSec() > 0) { alert('Tombol Kumpulkan baru aktif pada ' + (exam.pkg.kumpulSisa || 0) + ' menit terakhir (dalam ' + fmtMS(submitOpenInSec()) + '). Silakan periksa kembali jawaban Anda.'); return; }
   const total = exam.items.length;
   const answered = exam.items.filter((q) => PL.isAnswered(q, exam.answers[q.id])).length;
   const un = total - answered;
@@ -750,6 +787,7 @@ window.openFinishConfirmModal = function () {
 let sendTimer = null;
 window.submitExam = function (auto) {
   if (!exam || exam.finishing) return;
+  if (!auto && submitOpenInSec() > 0) { alert('Belum waktunya mengumpulkan.'); return; }
   if (!auto && !$('chkConfirmFinish').checked) { alert('Centang kotak konfirmasi terlebih dahulu untuk mengumpulkan jawaban.'); return; }
   closeModal('finishModal');
   exam.finishing = true;
@@ -812,10 +850,13 @@ function showExitPinLock(summary) {
   hide('fullscreenGuard'); hide('dashboardScreen'); hide('examScreen');
   $('lockSummaryText').textContent = summary || '';
   $('inputExitPin').value = '';
-  hide('pinErrorMsg');
+  hide('pinErrorMsg'); hide('pinBox'); show('btnBackHome');
   show('exitPinLockScreen');
-  setTimeout(() => $('inputExitPin').focus(), 100);
 }
+window.showPinBox = function () {
+  hide('btnBackHome'); show('pinBox');
+  setTimeout(() => $('inputExitPin').focus(), 100);
+};
 
 window.verifyExitPin = async function (e) {
   e.preventDefault();

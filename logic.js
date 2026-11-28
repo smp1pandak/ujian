@@ -278,6 +278,39 @@
   function genToken() { return randomCode(6); }
   function genPin() { return String(1000 + (parseInt(randomCode(6, '0123456789'), 10) % 9000)); }
 
+
+  // ---------- target kelas ----------
+  function normKelas(k) {
+    var t = String(k || '').toUpperCase().replace(/KELAS/g, '').replace(/[\s.\-_\/]+/g, '');
+    var m = /^(VIII|VII|IX)(.*)$/.exec(t);
+    if (m) t = ({ VII: '7', VIII: '8', IX: '9' })[m[1]] + m[2];
+    return t;
+  }
+  function tingkatOf(k) { var m = /^\d+/.exec(normKelas(k)); return m ? m[0] : ''; }
+  // "semua" / kosong -> []; "7" = semua kelas 7; "7A" = kelas 7A; "8A, B, C" = 8A, 8B, 8C
+  function parseKelasTarget(str) {
+    var raw = String(str || '').trim();
+    if (!raw || /^(semua|all|\*)/i.test(raw)) return [];
+    var out = [], tingkat = '';
+    raw.split(/[,;\n]+/).forEach(function (part) {
+      var t = normKelas(part);
+      if (!t) return;
+      if (/^[A-Z]$/.test(t) && tingkat) t = tingkat + t;       // huruf saja ikut tingkat sebelumnya (8A, B, C)
+      var m = /^\d+/.exec(t); if (m) tingkat = m[0];
+      if (out.indexOf(t) < 0) out.push(t);
+    });
+    return out;
+  }
+  function kelasMatch(kelas, targets) {
+    if (!targets || !targets.length) return true;
+    var n = normKelas(kelas), t = tingkatOf(kelas);
+    return targets.some(function (x) { return n === x || (/^\d+$/.test(x) && t === x); });
+  }
+  function formatKelasTarget(targets) {
+    if (!targets || !targets.length) return 'Semua kelas';
+    return targets.map(function (x) { return /^\d+$/.test(x) ? 'Semua kelas ' + x : 'Kelas ' + x; }).join(', ');
+  }
+
   function validUsername(u) { return /^[a-z0-9._-]{3,40}$/.test(String(u || '')); }
   function makeEmail(username, domain) {
     return String(username || '').trim().toLowerCase() + '@' + (domain || 'pansa.exam');
@@ -543,7 +576,7 @@
 
   root_export({
     esc: esc, uid: uid, safeUrl: safeUrl,
-    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, richCheck: richCheck, formatKey: formatKey, formatAnswer: formatAnswer,
+    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, normKelas: normKelas, tingkatOf: tingkatOf, parseKelasTarget: parseKelasTarget, kelasMatch: kelasMatch, formatKelasTarget: formatKelasTarget, richCheck: richCheck, formatKey: formatKey, formatAnswer: formatAnswer,
     splitQuestions: splitQuestions, joinQuestions: joinQuestions,
     evaluate: evaluate, scoreAll: scoreAll, isAnswered: isAnswered, calcStats: calcStats,
     seededShuffle: seededShuffle, randomCode: randomCode, genToken: genToken, genPin: genPin,

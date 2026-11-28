@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261128b" />
+  <link rel="stylesheet" href="style.css?v=20261128c" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261128b"></script>
+  <script src="logic.js?v=20261128c"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -202,6 +202,16 @@
             <input type="number" id="pkgDuration" class="form-control" min="1" max="300" value="60" required />
           </div>
         </div>
+        <div class="form-group">
+          <label>Berlaku untuk kelas</label>
+          <input type="text" id="pkgKelas" class="form-control" placeholder="Kosongkan = semua kelas" />
+          <small class="muted">Contoh: <code>7</code> (semua kelas 7), <code>7A</code>, <code>8A, B, C</code> (kelas 8A, 8B, 8C), <code>7, 8A</code>. Harus sama dengan isian Kelas pada data siswa.</small>
+        </div>
+        <div class="form-group">
+          <label>Tombol Kumpulkan aktif saat sisa waktu &le; (menit)</label>
+          <input type="number" id="pkgKumpul" class="form-control" min="0" max="300" value="0" />
+          <small class="muted">0 = siswa boleh mengumpulkan kapan saja. Contoh 20 = tombol baru aktif pada 20 menit terakhir. Bila waktu habis, jawaban terkumpul otomatis.</small>
+        </div>
         <label class="check-row" style="margin-bottom:12px;"><input type="checkbox" id="pkgAcak" checked /> Acak urutan soal untuk setiap siswa</label>
         <small class="muted">Token ujian, aktivasi paket, dan PIN keluar ditetapkan oleh Admin.</small>
       </div>
@@ -330,8 +340,8 @@ KUNCI: B,S,B</pre>
 </div>
 
 <script type="module">
-import { configOk, loginWith, logout, onUser, getProfile, friendlyError } from './fb.js?v=20261128b';
-import { createPanel } from './panel.js?v=20261128b';
+import { configOk, loginWith, logout, onUser, getProfile, friendlyError } from './fb.js?v=20261128c';
+import { createPanel } from './panel.js?v=20261128c';
 
 const $ = (id) => document.getElementById(id);
 let P = null, me = null, handling = null, currentView = 'packages';

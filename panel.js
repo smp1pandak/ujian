@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError
-} from './fb.js?v=20261128b';
+} from './fb.js?v=20261128c';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -139,7 +139,7 @@ export function createPanel(ctx) {
     }
     if (role === 'admin') {
       tbody.innerHTML = pkgs.map((p) => '<tr>' +
-        '<td><strong>' + esc(p.judul) + '</strong><br><small class="muted">' + esc(p.mapel) + '</small></td>' +
+        '<td><strong>' + esc(p.judul) + '</strong><br><small class="muted">' + esc(p.mapel) + '</small><br><small class="badge badge-blue">' + esc(PL.formatKelasTarget(p.kelasTarget)) + '</small></td>' +
         '<td>' + esc(p.createdByName || 'Admin') + '</td>' +
         '<td>' + p.durasi + ' mnt &bull; <strong>' + (p.jumlahSoal || 0) + '</strong> soal</td>' +
         '<td>' + (tokenMap[p.id] ? '<span class="code-pill">' + esc(tokenMap[p.id]) + '</span>' : '<span class="badge badge-red">belum ada</span>') +
@@ -153,7 +153,7 @@ export function createPanel(ctx) {
         '<button class="btn btn-danger btn-sm" onclick="deletePackage(\'' + p.id + '\')">Hapus</button></div></td></tr>').join('');
     } else {
       tbody.innerHTML = pkgs.map((p) => '<tr>' +
-        '<td><strong>' + esc(p.judul) + '</strong></td><td>' + esc(p.mapel) + '</td><td>' + p.durasi + ' menit</td>' +
+        '<td><strong>' + esc(p.judul) + '</strong><br><small class="badge badge-blue">' + esc(PL.formatKelasTarget(p.kelasTarget)) + '</small></td><td>' + esc(p.mapel) + '</td><td>' + p.durasi + ' menit</td>' +
         '<td><strong>' + (p.jumlahSoal || 0) + '</strong> soal</td>' +
         '<td>' + (p.aktif ? '<span class="badge badge-green">Aktif</span>' : '<span class="badge badge-amber">Menunggu Aktivasi Admin</span>') + '</td>' +
         '<td><div class="btn-group">' +
@@ -180,6 +180,8 @@ export function createPanel(ctx) {
       $('pkgMapel').value = p.mapel;
       $('pkgDuration').value = p.durasi;
       $('pkgAcak').checked = p.acak !== false;
+      $('pkgKelas').value = (p.kelasTarget || []).join(', ');
+      $('pkgKumpul').value = p.kumpulSisa || 0;
       if (role === 'admin') {
         $('pkgToken').value = tokenMap[p.id] || PL.genToken();
         $('pkgExitPin').value = p.exitPin;
@@ -192,6 +194,8 @@ export function createPanel(ctx) {
       $('pkgMapel').value = role === 'guru' ? (ctx.mapel || '') : '';
       $('pkgDuration').value = 60;
       $('pkgAcak').checked = true;
+      $('pkgKelas').value = '';
+      $('pkgKumpul').value = 0;
       if (role === 'admin') {
         $('pkgToken').value = PL.genToken();
         $('pkgExitPin').value = PL.genPin();
@@ -208,7 +212,9 @@ export function createPanel(ctx) {
       judul: $('pkgTitle').value.trim(),
       mapel: $('pkgMapel').value.trim(),
       durasi: parseInt($('pkgDuration').value, 10) || 60,
-      acak: $('pkgAcak').checked
+      acak: $('pkgAcak').checked,
+      kelasTarget: PL.parseKelasTarget($('pkgKelas').value),
+      kumpulSisa: Math.max(0, Math.min(parseInt($('pkgDuration').value, 10) || 60, parseInt($('pkgKumpul').value, 10) || 0))
     };
     const btn = e.submitter || $('packageForm').querySelector('button[type=submit]');
     if (btn) btn.disabled = true;
