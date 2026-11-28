@@ -25,7 +25,9 @@ export {
 };
 
 export function emailOf(username) {
-  return String(username || "").trim().toLowerCase() + "@" + EMAIL_DOMAIN;
+  const u = String(username || "").trim().toLowerCase();
+  // Admin boleh mengetik email lengkap (mis. admin@sekolah.sch.id) bila akun dibuat di Console dengan email itu
+  return u.indexOf("@") > 0 ? u : u + "@" + EMAIL_DOMAIN;
 }
 
 export async function loginWith(username, password, remember) {

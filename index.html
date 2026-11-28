@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google" content="notranslate" />
-  <title>Portal Ujian Siswa - SMP Negeri 1 Pandak</title>
+  <title>Asesmen Berbasis Online - SMP Negeri 1 Pandak</title>
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
@@ -32,6 +32,7 @@
       <div class="form-group">
         <label for="loginPass">Password</label>
         <input type="password" id="loginPass" class="form-control" required autocomplete="off" />
+        <label class="check-row" style="margin-top:8px;font-size:13px;font-weight:500;"><input type="checkbox" onchange="document.getElementById(\'loginPass\').type=this.checked?\'text\':\'password\'" /> Tampilkan password</label>
       </div>
       <button type="submit" id="loginBtn" class="btn btn-primary" style="width:100%;padding:11px;">Masuk</button>
     </form>
@@ -45,7 +46,7 @@
     <div class="hd-left">
       <img src="logo.png" alt="" />
       <div>
-        <h1 style="font-size:20px;">Ujian Online TKA</h1>
+        <h1 style="font-size:20px;">Asesmen Berbasis Online</h1>
         <small style="opacity:.85;">SMP Negeri 1 Pandak &bull; Dashboard Peserta</small>
       </div>
     </div>
@@ -65,7 +66,7 @@
     </div>
     <div class="pkg-grid" id="activePackagesGrid"></div>
   </div>
-  <div class="footer-note">Sistem Ujian Online SMP Negeri 1 Pandak</div>
+  <div class="footer-note">Asesmen Berbasis Online SMP Negeri 1 Pandak</div>
 </div>
 
 <!-- 3. LAYAR PENGERJAAN UJIAN -->
