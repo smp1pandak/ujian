@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261128c" />
-  <script src="logic.js?v=20261128c"></script>
+  <link rel="stylesheet" href="style.css?v=20261129a" />
+  <script src="logic.js?v=20261129a"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -243,7 +243,7 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261128c';
+} from './fb.js?v=20261129a';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -398,6 +398,9 @@ window.renderDashboard = async function renderDashboard() {
         (h.dirilis ? '<strong>Benar: ' + h.benar + '/' + h.total + ' &bull; Nilai: ' + Number(h.nilai).toFixed(1) + '</strong>'
                    : '<strong>Jawaban Anda sudah tersimpan.</strong> Nilai diumumkan oleh guru.') + '<br>' +
         '<small class="muted">Untuk mengulang, minta pengawas/admin melakukan Reset Peserta.</small></div>';
+    } else if (p.wajibApp && !IN_APP) {
+      action = '<button class="btn btn-secondary" style="width:100%;padding:11px;" disabled>📱 Gunakan Aplikasi Asesmen</button>' +
+        '<small class="muted" style="display:block;margin-top:6px;">Paket ini hanya bisa dikerjakan lewat aplikasi Android sekolah.</small>';
     } else if (running) {
       action = '<button class="btn btn-warning" style="width:100%;padding:11px;" onclick="resumePkg(\'' + p.id + '\')">⏯️ Lanjutkan Ujian</button>';
     } else {
@@ -457,6 +460,7 @@ window.verifyTokenAndStart = async function (e) {
 
 /** Mulai (token diberikan) atau lanjutkan (token null) ujian. Melempar error bila gagal. */
 async function beginExam(pkg, token) {
+  if (pkg.wajibApp && !IN_APP) throw new Error('Paket ini hanya bisa dikerjakan lewat aplikasi Android sekolah.');
   const hid = pkg.id + '_' + me.uid;
   const sref = doc(db, 'sesi', hid);
   let sesi = await getDoc(sref);
@@ -497,6 +501,7 @@ async function beginExam(pkg, token) {
     pkg: pkg, items: pkg.acak === false ? items.slice() : PL.seededShuffle(items, me.uid + '|' + pkg.id),
     answers: answers, doubts: doubts, idx: Math.min(loc.i || 0, items.length - 1),
     endMs: mulaiTs.toMillis() + pkg.durasi * 60000, offsetMs: offsetMs, mulaiTs: mulaiTs,
+    pelanggaran: Math.max(loc.v || 0, (serverH && serverH.pelanggaran) || 0),
     dirty: !fresh, finishing: false, timerId: null, syncTimer: null, saving: false, failCount: 0, lastSync: 0, kunciInfo: null
   };
 
@@ -521,13 +526,14 @@ async function beginExam(pkg, token) {
     }
   }
 
-  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, kumpulSisa: pkg.kumpulSisa || 0, jumlahSoal: pkg.jumlahSoal || items.length } });
+  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, kumpulSisa: pkg.kumpulSisa || 0, maxPelanggaran: pkg.maxPelanggaran || 0, wajibApp: !!pkg.wajibApp, jumlahSoal: pkg.jumlahSoal || items.length } });
   saveLocal();
   startExamUI();
 }
 
 // ------------------------------------------------------------------ UJIAN
 function requestFullscreenSafe() {
+  if (IN_APP) { hide('fullscreenGuard'); return; }
   const el = document.documentElement;
   const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
   if (fn) { try { Promise.resolve(fn.call(el)).catch(() => {}); } catch (e) { /* abaikan */ } }
@@ -540,7 +546,36 @@ function exitFullscreenSafe() {
     if (fn) { try { Promise.resolve(fn.call(document)).catch(() => {}); } catch (e) { /* abaikan */ } }
   }
 }
+const IN_APP = !!window.AndroidExam;   // dibuka lewat aplikasi Android PansaExam
+function appLock(on) { try { if (window.AndroidExam) { if (on) window.AndroidExam.startExam(); else window.AndroidExam.endExam(); } } catch (e) { /* abaikan */ } }
+window.onAppViolation = function (msg, counted) {
+  if (!exam || exam.finishing || !counted) { showToast('Peringatan: ' + msg); return; }
+  exam.pelanggaran = (exam.pelanggaran || 0) + 1;
+  exam.dirty = true; saveLocal();
+  const max = exam.pkg.maxPelanggaran || 0;
+  if (max > 0 && exam.pelanggaran >= max) {
+    showToast('Pelanggaran ke-' + exam.pelanggaran + ' (batas ' + max + '). Jawaban dikumpulkan otomatis.');
+    submitExam(true);
+    return;
+  }
+  showToast('PELANGGARAN ' + exam.pelanggaran + (max > 0 ? ' dari ' + max : '') + ': ' + msg + (max > 0 ? ' Jika mencapai ' + max + ', jawaban dikumpulkan otomatis.' : ''));
+  syncNow('pelanggaran').catch(() => {});
+};
+function blockCopy(e) {
+  if (!(exam || lockInfo)) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+  e.preventDefault();
+}
+['contextmenu', 'copy', 'cut', 'selectstart', 'dragstart'].forEach((ev) => document.addEventListener(ev, blockCopy));
+document.addEventListener('keydown', (e) => {
+  if (!(exam || lockInfo)) return;
+  const k = (e.key || '').toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'p', 's', 'u', 'a'].includes(k)) e.preventDefault();
+  if (e.key === 'F12' || e.key === 'PrintScreen') e.preventDefault();
+});
 function handleFullscreenChange() {
+  if (IN_APP) { hide('fullscreenGuard'); return; }
   const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
   if (exam && !exam.finishing && !isFs) show('fullscreenGuard');
   else if (isFs) hide('fullscreenGuard');
@@ -553,6 +588,7 @@ window.addEventListener('beforeunload', (e) => { if (exam && !exam.finishing) { 
 window.addEventListener('online', () => { if (exam && exam.dirty && !exam.finishing) syncNow('online'); });
 
 function startExamUI() {
+  appLock(true);
   requestFullscreenSafe();
   try { history.pushState(null, '', location.href); } catch (e) { /* abaikan */ }
   hide('dashboardScreen'); show('examScreen');
@@ -627,7 +663,7 @@ window.changeFontSize = function (delta) {
 
 function saveLocal() {
   if (!exam) return;
-  lsSet(LS.ans(me.uid, exam.pkg.id), { a: exam.answers, d: exam.doubts, i: exam.idx, t: Date.now() });
+  lsSet(LS.ans(me.uid, exam.pkg.id), { a: exam.answers, d: exam.doubts, i: exam.idx, v: exam.pelanggaran || 0, t: Date.now() });
 }
 
 function markChanged() {
@@ -642,6 +678,7 @@ function hasilPayload(selesai) {
     nama: me.nama || '', kelas: me.kelas || '', username: me.username || '', nisn: me.nisn || '',
     jawaban: exam.answers,
     ragu: Object.keys(exam.doubts).filter((k) => exam.doubts[k]),
+    pelanggaran: exam.pelanggaran || 0,
     selesai: !!selesai, mulai: exam.mulaiTs, diperbarui: serverTimestamp()
   };
   if (selesai) data.selesaiPada = serverTimestamp();
@@ -847,6 +884,7 @@ function finishToLock(info) {
 }
 
 function showExitPinLock(summary) {
+  appLock(true);
   hide('fullscreenGuard'); hide('dashboardScreen'); hide('examScreen');
   $('lockSummaryText').textContent = summary || '';
   $('inputExitPin').value = '';
@@ -870,6 +908,7 @@ window.verifyExitPin = async function (e) {
   }
   lockInfo = null;
   lsDel(LS.lock(me.uid));
+  appLock(false);
   hide('exitPinLockScreen'); hide('examScreen');
   exitFullscreenSafe();
   show('dashboardScreen');

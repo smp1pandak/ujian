@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError
-} from './fb.js?v=20261128c';
+} from './fb.js?v=20261129a';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -182,6 +182,8 @@ export function createPanel(ctx) {
       $('pkgAcak').checked = p.acak !== false;
       $('pkgKelas').value = (p.kelasTarget || []).join(', ');
       $('pkgKumpul').value = p.kumpulSisa || 0;
+      $('pkgMaxPel').value = p.maxPelanggaran == null ? 3 : p.maxPelanggaran;
+      $('pkgWajibApp').checked = !!p.wajibApp;
       if (role === 'admin') {
         $('pkgToken').value = tokenMap[p.id] || PL.genToken();
         $('pkgExitPin').value = p.exitPin;
@@ -196,6 +198,8 @@ export function createPanel(ctx) {
       $('pkgAcak').checked = true;
       $('pkgKelas').value = '';
       $('pkgKumpul').value = 0;
+      $('pkgMaxPel').value = 3;
+      $('pkgWajibApp').checked = false;
       if (role === 'admin') {
         $('pkgToken').value = PL.genToken();
         $('pkgExitPin').value = PL.genPin();
@@ -214,6 +218,8 @@ export function createPanel(ctx) {
       durasi: parseInt($('pkgDuration').value, 10) || 60,
       acak: $('pkgAcak').checked,
       kelasTarget: PL.parseKelasTarget($('pkgKelas').value),
+      maxPelanggaran: Math.max(0, parseInt($('pkgMaxPel').value, 10) || 0),
+      wajibApp: $('pkgWajibApp').checked,
       kumpulSisa: Math.max(0, Math.min(parseInt($('pkgDuration').value, 10) || 60, parseInt($('pkgKumpul').value, 10) || 0))
     };
     const btn = e.submitter || $('packageForm').querySelector('button[type=submit]');
@@ -706,7 +712,7 @@ export function createPanel(ctx) {
         const badge = d.selesai ? '<span class="badge badge-green">Selesai</span>' : '<span class="badge badge-amber">Mengerjakan</span>';
         const cls = r.nilai >= 75 ? 'badge-green' : (r.nilai >= 50 ? 'badge-amber' : 'badge-red');
         return '<tr><td>' + (i + 1) + '</td><td><strong>' + esc(d.nama) + '</strong></td><td>' + esc(d.kelas || '-') + '</td>' +
-          '<td><code>' + esc(d.username || '') + '</code></td><td>' + badge + (d.dirilis ? ' <span class="badge badge-blue" title="Nilai sudah dirilis ke siswa">dirilis</span>' : '') + '</td>' +
+          '<td><code>' + esc(d.username || '') + '</code></td><td>' + badge + (d.pelanggaran ? ' <span class="badge badge-red" title="Jumlah pelanggaran dari aplikasi">⚠ ' + d.pelanggaran + '</span>' : '') + (d.dirilis ? ' <span class="badge badge-blue" title="Nilai sudah dirilis ke siswa">dirilis</span>' : '') + '</td>' +
           '<td>' + (d.selesai ? esc(ts(d.selesaiPada)) : esc(ts(d.diperbarui))) + '</td>' +
           '<td><strong>' + r.benar + '</strong> / ' + r.total + '</td>' +
           '<td><span class="badge ' + cls + '">' + r.nilai.toFixed(1) + '</span>' + (d.selesai ? '' : ' <small class="muted">sementara</small>') + '</td>' +
@@ -764,9 +770,9 @@ export function createPanel(ctx) {
   function exportResultsCSV() {
     if (!rc || !rc.rows.length) { alert('Belum ada data hasil. Klik "Tampilkan / Muat Hasil" lebih dulu.'); return; }
     const p = getPkg(rc.pid);
-    const rows = [['No', 'Nama', 'Kelas', 'NISN', 'Username', 'Status', 'Benar', 'Total Soal', 'Nilai', 'Waktu Selesai']];
+    const rows = [['No', 'Nama', 'Kelas', 'NISN', 'Username', 'Status', 'Benar', 'Total Soal', 'Nilai', 'Pelanggaran', 'Waktu Selesai']];
     rc.rows.forEach((r, i) => rows.push([i + 1, r.data.nama, r.data.kelas || '', r.data.nisn || '', r.data.username || '',
-      r.data.selesai ? 'Selesai' : 'Belum selesai', r.benar, r.total, r.nilai.toFixed(2), r.data.selesai ? ts(r.data.selesaiPada) : '']));
+      r.data.selesai ? 'Selesai' : 'Belum selesai', r.benar, r.total, r.nilai.toFixed(2), r.data.pelanggaran || 0, r.data.selesai ? ts(r.data.selesaiPada) : '']));
     downloadCSV(rows, 'hasil_' + safeName(p ? p.judul : 'ujian') + '.csv');
   }
 

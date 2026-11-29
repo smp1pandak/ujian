@@ -457,3 +457,6 @@ tr:hover td { background: #fafcff; }
 .math-err { color: #b91c1c; font-size: 12.5px; margin-top: 6px; font-weight: 600; }
 .math-help { font-size: 12.5px; color: #475569; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
 .math-help code { background: #e2e8f0; padding: 1px 5px; border-radius: 4px; }
+
+.exam-shell, .lock-screen { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.lock-screen input { -webkit-user-select: text; user-select: text; }
