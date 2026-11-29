@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261129c" />
-  <script src="logic.js?v=20261129c"></script>
+  <link rel="stylesheet" href="style.css?v=20261129d" />
+  <script src="logic.js?v=20261129d"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -255,7 +255,7 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261129c';
+} from './fb.js?v=20261129d';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -459,6 +459,7 @@ function appIsLocked() {
 }
 window.verifyTokenAndStart = async function (e) {
   e.preventDefault();
+  if (!IN_APP) requestFullscreenSafe();   // harus dipanggil langsung dari klik, kalau tidak browser menolak layar penuh
   const p = paketList.find((x) => x.id === pendingPkgId);
   if (!p) { alert('Paket ujian tidak aktif.'); return; }
   const tok = $('inputExamToken').value.trim().toUpperCase();
@@ -553,7 +554,7 @@ async function beginExam(pkg, token) {
     }
   }
 
-  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, kumpulSisa: pkg.kumpulSisa || 0, maxPelanggaran: pkg.maxPelanggaran || 0, wajibApp: !!pkg.wajibApp, jumlahSoal: pkg.jumlahSoal || items.length } });
+  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, kumpulSisa: pkg.kumpulSisa || 0, maxPelanggaran: pkg.maxPelanggaran == null ? 3 : pkg.maxPelanggaran, wajibApp: !!pkg.wajibApp, jumlahSoal: pkg.jumlahSoal || items.length } });
   saveLocal();
   startExamUI();
 }
@@ -563,8 +564,7 @@ function requestFullscreenSafe() {
   if (IN_APP) { hide('fullscreenGuard'); return; }
   const el = document.documentElement;
   const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-  if (fn) { try { Promise.resolve(fn.call(el)).catch(() => {}); } catch (e) { /* abaikan */ } }
-  hide('fullscreenGuard');
+  if (fn) { try { Promise.resolve(fn.call(el)).then(() => hide('fullscreenGuard')).catch(() => {}); } catch (e) { /* abaikan */ } }
 }
 window.requestFullscreenSafe = requestFullscreenSafe;
 function exitFullscreenSafe() {
@@ -595,7 +595,7 @@ window.onAppViolation = function (msg, counted) {
   if (!exam || exam.finishing || !counted) { showToast('Peringatan: ' + msg); return; }
   exam.pelanggaran = (exam.pelanggaran || 0) + 1;
   exam.dirty = true; saveLocal();
-  const max = exam.pkg.maxPelanggaran || 0;
+  const max = exam.pkg.maxPelanggaran == null ? 3 : exam.pkg.maxPelanggaran;
   if (max > 0 && exam.pelanggaran >= max) {
     showToast('Pelanggaran ke-' + exam.pelanggaran + ' (batas ' + max + '). Jawaban dikumpulkan otomatis.');
     submitExam(true);
@@ -685,6 +685,7 @@ function tick() {
   updateTimerDisplay(rem);
   applySubmitGate();
   updatePinGuard();
+  if (!IN_APP && document.documentElement.requestFullscreen && exam && !exam.finishing && !(document.fullscreenElement || document.webkitFullscreenElement)) show('fullscreenGuard');
   if (rem <= 0) { clearInterval(exam.timerId); submitExam(true); }
 }
 

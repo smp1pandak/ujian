@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261129c" />
+  <link rel="stylesheet" href="style.css?v=20261129d" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261129c"></script>
+  <script src="logic.js?v=20261129d"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -214,7 +214,7 @@
         </div>
         <div class="form-group">
           <label>Batas pelanggaran (otomatis terkumpul saat tercapai)</label>
-          <input type="number" id="pkgMaxPel" class="form-control" min="0" max="20" value="4" />
+          <input type="number" id="pkgMaxPel" class="form-control" min="0" max="20" value="3" />
           <small class="muted">Contoh: 4 = boleh melanggar 3 kali, pelanggaran ke-4 langsung terkumpul otomatis. 0 = hanya dicatat. Pelanggaran: sematan layar terlepas, meninggalkan aplikasi tanpa sematan, layar terbagi, layar eksternal/cast (aplikasi Android); keluar dari layar penuh atau pindah tab (browser PC/laptop).</small>
         </div>
         <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgWajibApp" /> Wajib dikerjakan lewat aplikasi Android (tidak bisa lewat browser)</label>
@@ -346,8 +346,8 @@ KUNCI: B,S,B</pre>
 </div>
 
 <script type="module">
-import { configOk, loginWith, logout, onUser, getProfile, friendlyError } from './fb.js?v=20261129c';
-import { createPanel } from './panel.js?v=20261129c';
+import { configOk, loginWith, logout, onUser, getProfile, friendlyError } from './fb.js?v=20261129d';
+import { createPanel } from './panel.js?v=20261129d';
 
 const $ = (id) => document.getElementById(id);
 let P = null, me = null, handling = null, currentView = 'packages';
