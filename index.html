@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261129a" />
-  <script src="logic.js?v=20261129a"></script>
+  <link rel="stylesheet" href="style.css?v=20261129c" />
+  <script src="logic.js?v=20261129c"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -146,7 +146,7 @@
   <div class="modal" style="max-width:440px;">
     <div class="modal-header">
       <h3>Konfirmasi Mulai Ujian</h3>
-      <button class="btn btn-outline btn-sm" onclick="closeModal('tokenModal')">✕</button>
+      <button class="btn btn-outline btn-sm" onclick="cancelToken()">✕</button>
     </div>
     <form onsubmit="verifyTokenAndStart(event)">
       <div class="modal-body">
@@ -164,7 +164,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('tokenModal')">Batal</button>
+        <button type="button" class="btn btn-secondary" onclick="cancelToken()">Batal</button>
         <button type="submit" id="btnStartExam" class="btn btn-primary">🚀 Mulai Kerjakan</button>
       </div>
     </form>
@@ -217,6 +217,18 @@
   </div>
 </div>
 
+<!-- OVERLAY: BELUM DISEMATKAN (APLIKASI ANDROID) -->
+<div id="pinGuard" class="lock-screen hidden" style="z-index:300;">
+  <div class="lock-card">
+    <div class="lock-icon" style="background:#fee2e2;color:#dc2626;">📌</div>
+    <h2 style="margin-bottom:8px;">Aplikasi Belum Disematkan</h2>
+    <p class="muted" style="margin-bottom:20px;font-size:14px;">
+      Soal tidak dapat dibuka sebelum aplikasi disematkan. Ketuk tombol di bawah, lalu pilih <strong>Mulai / Setuju</strong> pada pertanyaan "Sematkan aplikasi?". Waktu ujian tetap berjalan.
+    </p>
+    <button class="btn btn-primary" style="width:100%;padding:12px;" onclick="requestPinNow()">📌 Sematkan Sekarang</button>
+  </div>
+</div>
+
 <!-- LAYAR KUNCI SELESAI (PIN KELUAR) -->
 <div id="exitPinLockScreen" class="lock-screen hidden">
   <div class="lock-card">
@@ -243,7 +255,7 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261129a';
+} from './fb.js?v=20261129c';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -422,6 +434,7 @@ window.openTokenModal = function (pkgId) {
   const p = paketList.find((x) => x.id === pkgId);
   if (!p) { alert('Paket tidak ditemukan atau sedang nonaktif.'); return; }
   pendingPkgId = pkgId;
+  if (IN_APP) requestPinNow();
   $('tmPkgTitle').textContent = p.judul;
   $('tmPkgMeta').textContent = p.mapel + ' • ' + (p.jumlahSoal || 0) + ' Soal • Durasi ' + p.durasi + ' Menit';
   $('inputExamToken').value = '';
@@ -436,6 +449,14 @@ window.resumePkg = async function (pkgId) {
   try { await beginExam(p, null); } catch (err) { showToast(friendlyError(err)); }
 };
 
+window.cancelToken = function () {
+  closeModal('tokenModal');
+  if (IN_APP && !exam) { try { if (window.AndroidExam.releasePin) window.AndroidExam.releasePin(); } catch (err) { /* abaikan */ } }
+};
+function appIsLocked() {
+  if (!IN_APP) return true;
+  try { return window.AndroidExam.isLocked ? !!window.AndroidExam.isLocked() : true; } catch (err) { return true; }
+}
 window.verifyTokenAndStart = async function (e) {
   e.preventDefault();
   const p = paketList.find((x) => x.id === pendingPkgId);
@@ -443,6 +464,12 @@ window.verifyTokenAndStart = async function (e) {
   const tok = $('inputExamToken').value.trim().toUpperCase();
   const btn = $('btnStartExam');
   hide('tokenErr');
+  if (!appIsLocked()) {   // di aplikasi Android, ujian TIDAK dimulai sebelum layar disematkan
+    requestPinNow();
+    $('tokenErr').textContent = 'Aplikasi belum disematkan. Pilih "Mulai/Setuju" pada pertanyaan "Sematkan aplikasi?", lalu tekan Mulai Kerjakan lagi. Ujian dan waktu belum dimulai.';
+    show('tokenErr');
+    return;
+  }
   btn.disabled = true; btn.textContent = 'Memeriksa token...';
   try {
     await beginExam(p, tok);
@@ -548,6 +575,22 @@ function exitFullscreenSafe() {
 }
 const IN_APP = !!window.AndroidExam;   // dibuka lewat aplikasi Android PansaExam
 function appLock(on) { try { if (window.AndroidExam) { if (on) window.AndroidExam.startExam(); else window.AndroidExam.endExam(); } } catch (e) { /* abaikan */ } }
+function updatePinGuard() {
+  if (!IN_APP) return;
+  let locked = true;
+  try { if (window.AndroidExam.isLocked) locked = !!window.AndroidExam.isLocked(); } catch (e) { locked = true; }
+  if (exam && !exam.finishing && !locked) show('pinGuard'); else hide('pinGuard');
+}
+window.requestPinNow = function () { try { window.AndroidExam.requestPin(); } catch (e) { /* abaikan */ } };
+let lastBrowserVio = 0;
+function browserViolation(msg) {   // untuk browser biasa (PC/laptop/HP tanpa aplikasi)
+  if (IN_APP || !exam || exam.finishing) return;
+  const now = Date.now();
+  if (now - lastBrowserVio < 2500) return;
+  lastBrowserVio = now;
+  window.onAppViolation(msg, true);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) browserViolation('Anda meninggalkan halaman ujian (pindah tab/aplikasi).'); });
 window.onAppViolation = function (msg, counted) {
   if (!exam || exam.finishing || !counted) { showToast('Peringatan: ' + msg); return; }
   exam.pelanggaran = (exam.pelanggaran || 0) + 1;
@@ -574,14 +617,17 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'p', 's', 'u', 'a'].includes(k)) e.preventDefault();
   if (e.key === 'F12' || e.key === 'PrintScreen') e.preventDefault();
 });
-function handleFullscreenChange() {
+function handleFullscreenChange(fromEvent) {
   if (IN_APP) { hide('fullscreenGuard'); return; }
   const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-  if (exam && !exam.finishing && !isFs) show('fullscreenGuard');
+  if (exam && !exam.finishing && !isFs) {
+    show('fullscreenGuard');
+    if (fromEvent === true) browserViolation('Anda keluar dari mode layar penuh.');
+  }
   else if (isFs) hide('fullscreenGuard');
 }
-document.addEventListener('fullscreenchange', handleFullscreenChange);
-document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+document.addEventListener('fullscreenchange', () => handleFullscreenChange(true));
+document.addEventListener('webkitfullscreenchange', () => handleFullscreenChange(true));
 
 window.addEventListener('popstate', () => { if (exam || lockInfo) history.pushState(null, '', location.href); });
 window.addEventListener('beforeunload', (e) => { if (exam && !exam.finishing) { e.preventDefault(); e.returnValue = ''; } });
@@ -638,6 +684,7 @@ function tick() {
   const rem = remainingSec();
   updateTimerDisplay(rem);
   applySubmitGate();
+  updatePinGuard();
   if (rem <= 0) { clearInterval(exam.timerId); submitExam(true); }
 }
 

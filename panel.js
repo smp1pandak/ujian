@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError
-} from './fb.js?v=20261129a';
+} from './fb.js?v=20261129c';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -182,7 +182,7 @@ export function createPanel(ctx) {
       $('pkgAcak').checked = p.acak !== false;
       $('pkgKelas').value = (p.kelasTarget || []).join(', ');
       $('pkgKumpul').value = p.kumpulSisa || 0;
-      $('pkgMaxPel').value = p.maxPelanggaran == null ? 3 : p.maxPelanggaran;
+      $('pkgMaxPel').value = p.maxPelanggaran == null ? 4 : p.maxPelanggaran;
       $('pkgWajibApp').checked = !!p.wajibApp;
       if (role === 'admin') {
         $('pkgToken').value = tokenMap[p.id] || PL.genToken();
@@ -198,7 +198,7 @@ export function createPanel(ctx) {
       $('pkgAcak').checked = true;
       $('pkgKelas').value = '';
       $('pkgKumpul').value = 0;
-      $('pkgMaxPel').value = 3;
+      $('pkgMaxPel').value = 4;
       $('pkgWajibApp').checked = false;
       if (role === 'admin') {
         $('pkgToken').value = PL.genToken();
