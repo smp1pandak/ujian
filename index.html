@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261129d" />
-  <script src="logic.js?v=20261129d"></script>
+  <link rel="stylesheet" href="style.css?v=20261129e" />
+  <script src="logic.js?v=20261129e"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -253,9 +253,9 @@
 
 <script type="module">
 import {
-  configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, query, where,
+  configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261129d';
+} from './fb.js?v=20261129e';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -353,7 +353,9 @@ async function enterDashboard() {
   await renderDashboard();
   // lanjutkan otomatis bila halaman sempat di-refresh saat ujian berjalan
   const act = lsGet(LS.active(me.uid));
-  if (act && act.paket) {
+  let live = false; try { live = sessionStorage.getItem('pansaLive') === me.uid; } catch (err) { /* abaikan */ }
+  if (act && act.paket && !live) { /* aplikasi/HP dibuka ulang: siswa harus memasukkan token lagi lewat tombol Lanjutkan Ujian */ }
+  else if (act && act.paket) {
     const st = statusMap[act.pkgId];
     if (!(st && st.hasil && st.hasil.selesai)) {
       try { await beginExam(act.paket, null); } catch (err) { showToast(friendlyError(err)); }
@@ -443,10 +445,8 @@ window.openTokenModal = function (pkgId) {
   setTimeout(() => $('inputExamToken').focus(), 80);
 };
 
-window.resumePkg = async function (pkgId) {
-  const p = paketList.find((x) => x.id === pkgId);
-  if (!p) return;
-  try { await beginExam(p, null); } catch (err) { showToast(friendlyError(err)); }
+window.resumePkg = function (pkgId) {   // melanjutkan setelah keluar/HP mati: token wajib dimasukkan lagi
+  openTokenModal(pkgId);
 };
 
 window.cancelToken = function () {
@@ -501,6 +501,10 @@ async function beginExam(pkg, token) {
     sesi = await getDoc(sref);
     fresh = true;
   }
+  if (!fresh && token) {
+    // melanjutkan sesi yang sudah ada: token harus sama dengan token saat ini (diperiksa server lewat aturan Firestore)
+    await updateDoc(sref, { token: token });
+  }
   const sdata = sesi.data();
   const mulaiTs = sdata.mulai;
   if (!mulaiTs || !mulaiTs.toMillis) throw new Error('Waktu mulai dari server belum tersedia. Coba lagi.');
@@ -554,6 +558,7 @@ async function beginExam(pkg, token) {
     }
   }
 
+  try { sessionStorage.setItem('pansaLive', me.uid); } catch (err) { /* abaikan */ }
   lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, kumpulSisa: pkg.kumpulSisa || 0, maxPelanggaran: pkg.maxPelanggaran == null ? 3 : pkg.maxPelanggaran, wajibApp: !!pkg.wajibApp, jumlahSoal: pkg.jumlahSoal || items.length } });
   saveLocal();
   startExamUI();
