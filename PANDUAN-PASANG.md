@@ -116,3 +116,9 @@ Pada form paket ada tiga pilihan terpisah: acak urutan soal, acak pilihan jawaba
 ## Unduh analisis soal dan PDF soal
 - Menu Hasil: tombol **Export Analisis Soal CSV** (kunci, jumlah benar/salah/kosong, % ketuntasan, kategori, distribusi jawaban per nomor).
 - Kelola Soal dan Preview: tombol **PDF Soal** (tanpa kunci, ada kolom nama) dan **PDF Soal + Kunci** (kunci di tiap soal dan rekap di halaman akhir). Jendela cetak terbuka otomatis; pilih **Simpan sebagai PDF**. Izinkan pop-up untuk situs ini bila diblokir. Berlaku untuk admin dan guru.
+
+## Jadwal aktif otomatis paket (admin)
+Di form paket, isi **Aktif mulai** dan **Aktif sampai** (tanggal dan jam). Paket otomatis tampil untuk siswa mulai jam itu dan tertutup setelah jam selesai, tanpa klik aktifkan. Tombol aktifkan manual tetap ada dan mengabaikan jadwal. Mengklik Nonaktif saat paket aktif karena jadwal akan menghapus jadwalnya (setelah konfirmasi). Siswa yang sudah mulai boleh menyelesaikan sisa waktunya. Pembuatan sesi diperiksa memakai jam server di aturan Firestore, jadi jam HP siswa yang salah tidak bisa membuka paket di luar jadwal. **Tempel ulang `firestore.rules` terbaru dan Publish.**
+
+## Kop PDF soal
+Kop sekolah memakai gambar `kop.png` (di folder yang sama dengan index.html). Ganti berkas itu dengan gambar kop beresolusi lebih tinggi bila ada (lebar sekitar 1500 px). Teks judul ("ASESMEN SUMATIF AKHIR SEMESTER (ASAS)") ada di bagian atas `panel.js` pada konstanta `JUDUL_NASKAH` dan `SINGKATAN_NASKAH`. Semester (I/II) dan Tahun Ajaran dihitung otomatis dari tanggal mulai jadwal (Juli-Desember = semester I). Mata pelajaran, kelas, hari/tanggal, dan alokasi waktu diambil dari pengaturan paket.

@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261204c" />
-  <script src="logic.js?v=20261204c"></script>
+  <link rel="stylesheet" href="style.css?v=20261205a" />
+  <script src="logic.js?v=20261205a"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -255,14 +255,16 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261204c';
+} from './fb.js?v=20261205a';
 
 const PL = window.PL;
 const esc = PL.esc;
 const $ = (id) => document.getElementById(id);
 
 let me = null;               // profil peserta {uid, nama, kelas, nisn, username}
-let paketList = [];          // paket aktif
+let paketList = [];          // paket yang tampil (aktif manual atau sedang dalam jadwal)
+let allPkgs = [];            // semua paket aktif/terjadwal untuk kelas & agama siswa
+let dashTimer = null;
 let statusMap = {};          // paketId -> {hasil, sesi}
 let pendingPkgId = null;
 let exam = null;             // sesi ujian yang sedang berjalan
@@ -365,6 +367,31 @@ async function enterDashboard() {
   }
 }
 
+// menentukan paket yang tampil sekarang (jadwal dicek ulang tanpa membaca server lagi)
+async function refreshVisible() {
+  const actNow = lsGet(LS.active(me.uid));
+  paketList = allPkgs.filter((p) => PL.pkgActiveNow(p, Date.now()) || (actNow && actNow.pkgId === p.id));
+  await Promise.all(paketList.filter((p) => !statusMap[p.id]).map(async (p) => {
+    const hid = p.id + '_' + me.uid;
+    const h = await getDoc(doc(db, 'hasil', hid));
+    const st = { hasil: h.exists() ? h.data() : null, sesi: null };
+    if (!st.hasil || !st.hasil.selesai) {
+      const s = await getDoc(doc(db, 'sesi', hid));
+      st.sesi = s.exists() ? s.data() : null;
+    }
+    statusMap[p.id] = st;
+  }));
+}
+function startDashTimer() {
+  clearInterval(dashTimer);
+  dashTimer = setInterval(async () => {
+    if (!me || exam || !$('activePackagesGrid') || !allPkgs.length) return;
+    const before = paketList.map((p) => p.id).join();
+    try { await refreshVisible(); } catch (err) { return; }
+    if (before !== paketList.map((p) => p.id).join()) drawGrid();
+  }, 15000);
+}
+
 window.renderDashboard = async function renderDashboard() {
   if (!me) return;
   $('studentIdentityCard').innerHTML =
@@ -375,26 +402,25 @@ window.renderDashboard = async function renderDashboard() {
   const grid = $('activePackagesGrid');
   grid.innerHTML = '<div class="loading-row" style="grid-column:1/-1;"><span class="spinner"></span> Memuat paket ujian...</div>';
   try {
-    const qs = await getDocs(query(collection(db, 'paket'), where('aktif', '==', true)));
+    const qa = await getDocs(query(collection(db, 'paket'), where('aktif', '==', true)));
+    const qj = await getDocs(query(collection(db, 'paket'), where('terjadwal', '==', true)));
     const actNow = lsGet(LS.active(me.uid));
-    paketList = qs.docs.map((d) => ({ id: d.id, ...d.data() }))
+    const seen = new Map();
+    qa.docs.concat(qj.docs).forEach((d) => seen.set(d.id, { id: d.id, ...d.data() }));
+    allPkgs = Array.from(seen.values())
       .filter((p) => (PL.kelasMatch(me.kelas, p.kelasTarget) && PL.agamaMatch(me.agama, p.agamaTarget)) || (actNow && actNow.pkgId === p.id));
     statusMap = {};
-    await Promise.all(paketList.map(async (p) => {
-      const hid = p.id + '_' + me.uid;
-      const h = await getDoc(doc(db, 'hasil', hid));
-      const st = { hasil: h.exists() ? h.data() : null, sesi: null };
-      if (!st.hasil || !st.hasil.selesai) {
-        const s = await getDoc(doc(db, 'sesi', hid));
-        st.sesi = s.exists() ? s.data() : null;
-      }
-      statusMap[p.id] = st;
-    }));
+    await refreshVisible();
   } catch (err) {
     grid.innerHTML = '<div class="card" style="grid-column:1/-1;"><div class="err-msg">' + esc(friendlyError(err)) + '</div>' +
       '<button class="btn btn-primary btn-sm" onclick="renderDashboard()">Coba Lagi</button></div>';
     return;
   }
+  startDashTimer();
+  drawGrid();
+};
+function drawGrid() {
+  const grid = $('activePackagesGrid');
   if (!paketList.length) {
     grid.innerHTML = '<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted);">Belum ada paket soal yang aktif untuk kelas Anda saat ini. Tunggu pengumuman dari pengawas, lalu klik <strong>Muat Ulang Paket</strong>.</div>';
     return;
@@ -429,7 +455,7 @@ window.renderDashboard = async function renderDashboard() {
       '<div class="pkg-meta"><span>📝 ' + n + ' Soal</span><span>⏱️ ' + p.durasi + ' Menit</span></div></div>' +
       '<div>' + action + '</div></div>';
   }).join('');
-};
+}
 
 // ------------------------------------------------------------------ TOKEN & MULAI
 window.openTokenModal = function (pkgId) {

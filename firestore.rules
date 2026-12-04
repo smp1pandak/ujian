@@ -10,6 +10,12 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && me().role == 'admin'; }
     function isGuru()  { return signedIn() && me().role == 'guru'; }
     function pkgOf(pid) { return get(/databases/$(database)/documents/paket/$(pid)).data; }
+    // paket dianggap terbuka bila diaktifkan manual atau sedang di dalam jadwal (jam server)
+    function pkgOpen(pid) {
+      let p = pkgOf(pid);
+      return p.aktif == true
+        || (p.get('terjadwal', false) == true && p.mulaiAt <= request.time && request.time <= p.selesaiAt);
+    }
     function ownsPkg(pid) { return isGuru() && pkgOf(pid).createdBy == request.auth.uid; }
 
     // ---------- pengguna ----------
@@ -22,8 +28,8 @@ service cloud.firestore {
     // ---------- paket ujian ----------
     match /paket/{pid} {
       // siswa hanya melihat paket yang aktif; guru paket miliknya; admin semuanya
-      allow get: if signedIn() && (resource.data.aktif == true || isAdmin() || resource.data.createdBy == request.auth.uid);
-      allow list: if signedIn() && (resource.data.aktif == true || isAdmin() || resource.data.createdBy == request.auth.uid);
+      allow get: if signedIn() && (resource.data.aktif == true || ('terjadwal' in resource.data && resource.data.terjadwal == true) || isAdmin() || resource.data.createdBy == request.auth.uid);
+      allow list: if signedIn() && (resource.data.aktif == true || ('terjadwal' in resource.data && resource.data.terjadwal == true) || isAdmin() || resource.data.createdBy == request.auth.uid);
       allow create: if isAdmin()
         || (isGuru() && request.resource.data.createdBy == request.auth.uid && request.resource.data.aktif == false);
       allow update: if isAdmin()
@@ -63,7 +69,7 @@ service cloud.firestore {
         && sid == request.resource.data.paketId + '_' + request.auth.uid
         && request.resource.data.mulai == request.time
         && me().role == 'siswa'
-        && pkgOf(request.resource.data.paketId).aktif == true
+        && pkgOpen(request.resource.data.paketId)
         && request.resource.data.durasi == pkgOf(request.resource.data.paketId).durasi
         && request.resource.data.token == get(/databases/$(database)/documents/token/$(request.resource.data.paketId)).data.token;
       // siswa melanjutkan ujian (HP mati / aplikasi dibuka ulang): hanya boleh bila token yang dimasukkan sama dengan token saat ini

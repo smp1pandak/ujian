@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261204c" />
+  <link rel="stylesheet" href="style.css?v=20261205a" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261204c"></script>
+  <script src="logic.js?v=20261205a"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -326,7 +326,15 @@
         <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgAcakOpsi" /> Acak urutan pilihan jawaban (PG &amp; PG kompleks) untuk setiap siswa</label>
         <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgAcakPern" /> Acak urutan pernyataan (soal Benar/Salah) untuk setiap siswa</label>
         <small class="muted" style="display:block;margin:-4px 0 10px;">Jika dimatikan, urutan pilihan/pernyataan sama seperti file soal. Soal yang pilihannya memuat "semua benar", "A dan B benar", dan sejenisnya otomatis tidak diacak pilihannya.</small>
-        <label class="check-row"><input type="checkbox" id="pkgActive" /> Aktifkan paket (langsung terlihat di dashboard siswa)</label>
+        <div class="form-group" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+          <label style="margin-bottom:6px;">Jadwal aktif otomatis (opsional)</label>
+          <div class="row2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div><small class="muted">Aktif mulai</small><input type="datetime-local" id="pkgMulai" class="form-control" /></div>
+            <div><small class="muted">Aktif sampai</small><input type="datetime-local" id="pkgSelesai" class="form-control" /></div>
+          </div>
+          <small class="muted" style="display:block;margin-top:6px;">Paket otomatis tampil untuk siswa mulai jam tersebut dan tertutup setelah jam selesai, tanpa perlu klik aktifkan. Siswa yang sudah mulai tetap boleh menyelesaikan sisa waktunya. Tanggal mulai juga dipakai sebagai "Hari dan Tanggal" pada kop PDF soal. Kosongkan keduanya bila tidak memakai jadwal.</small>
+        </div>
+        <label class="check-row"><input type="checkbox" id="pkgActive" /> Aktifkan sekarang secara manual (mengabaikan jadwal)</label>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="closeModal('packageModal')">Batal</button>
@@ -566,8 +574,8 @@ import {
   configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
   serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
   createOrRecoverAccount, changeOtherPassword, changeOwnPassword, currentEmail, closeSecondary, renameAccount, deleteAccount
-} from './fb.js?v=20261204c';
-import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261204c';
+} from './fb.js?v=20261205a';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261205a';
 
 const PL = window.PL;
 window.PL = PL;

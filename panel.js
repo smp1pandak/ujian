@@ -2,8 +2,8 @@
    paket soal, editor soal, import Word/Excel/CSV, preview, hasil, analisis, rilis nilai. */
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
-  writeBatch, serverTimestamp, getCountFromServer, friendlyError, NAMA_SEKOLAH
-} from './fb.js?v=20261204c';
+  writeBatch, serverTimestamp, getCountFromServer, friendlyError, NAMA_SEKOLAH, Timestamp
+} from './fb.js?v=20261205a';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -31,6 +31,11 @@ export function triggerDownload(content, filename, mime) {
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click();
   setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+}
+export function toLocalInput(ms) {
+  if (!ms) return '';
+  const d = new Date(ms), z = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
 }
 export function downloadCSV(rows, filename) {
   triggerDownload('﻿' + PL.toCSV(rows), filename, 'text/csv;charset=utf-8;');
@@ -129,6 +134,17 @@ export function createPanel(ctx) {
     return pkgs;
   }
 
+  function fmtJadwal(p) {
+    const a = PL.tsMs(p.mulaiAt), b = PL.tsMs(p.selesaiAt);
+    if (!(a && b)) return '';
+    const f = (ms) => new Date(ms).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return '<small class="muted" style="display:block;margin-top:4px;line-height:1.35;">📅 ' + esc(f(a)) + '<br>s.d. ' + esc(f(b)) + '</small>';
+  }
+  function statusBtn(p) {
+    const st = PL.pkgStatus(p);
+    const m = { manual: ['btn-success', 'Aktif'], jadwal: ['btn-success', 'Aktif (jadwal)'], menunggu: ['btn-warning', 'Terjadwal'], lewat: ['btn-secondary', 'Jadwal selesai'], nonaktif: ['btn-secondary', 'Nonaktif'] }[st];
+    return '<button class="btn btn-sm ' + m[0] + '" onclick="togglePkgActive(\'' + p.id + '\')">' + m[1] + '</button>' + fmtJadwal(p);
+  }
   function renderPackages() {
     const tbody = $('pkgTableBody');
     if (!tbody) return;
@@ -146,7 +162,7 @@ export function createPanel(ctx) {
         ' <button class="btn btn-outline btn-sm" title="Rilis Token Baru" onclick="releaseNewToken(\'' + p.id + '\')">🔄 Rilis</button></td>' +
         '<td><span class="code-pill" style="background:#fef3c7;border-color:#fcd34d;">' + esc(p.exitPin) + '</span> ' +
         '<button class="btn btn-outline btn-sm" title="Ubah PIN Keluar" onclick="quickEditPin(\'' + p.id + '\')">🔑</button></td>' +
-        '<td><button class="btn btn-sm ' + (p.aktif ? 'btn-success' : 'btn-secondary') + '" onclick="togglePkgActive(\'' + p.id + '\')">' + (p.aktif ? 'Aktif' : 'Nonaktif') + '</button></td>' +
+        '<td>' + statusBtn(p) + '</td>' +
         '<td><div class="btn-group">' +
         '<button class="btn btn-primary btn-sm" onclick="openQuestionManager(\'' + p.id + '\')">📝 Kelola Soal</button>' +
         '<button class="btn btn-secondary btn-sm" onclick="openPackageModal(\'' + p.id + '\')">Edit</button>' +
@@ -155,7 +171,7 @@ export function createPanel(ctx) {
       tbody.innerHTML = pkgs.map((p) => '<tr>' +
         '<td><strong>' + esc(p.judul) + '</strong><br><small class="badge badge-blue">' + esc(PL.formatKelasTarget(p.kelasTarget)) + '</small>' + (p.agamaTarget ? ' <small class="badge badge-amber">Agama ' + esc(p.agamaTarget) + '</small>' : '') + '</td><td>' + esc(p.mapel) + '</td><td>' + p.durasi + ' menit</td>' +
         '<td><strong>' + (p.jumlahSoal || 0) + '</strong> soal</td>' +
-        '<td>' + (p.aktif ? '<span class="badge badge-green">Aktif</span>' : '<span class="badge badge-amber">Menunggu Aktivasi Admin</span>') + '</td>' +
+        '<td>' + (PL.pkgActiveNow(p) ? '<span class="badge badge-green">Aktif</span>' : (PL.pkgStatus(p) === 'menunggu' ? '<span class="badge badge-blue">Terjadwal</span>' : '<span class="badge badge-amber">Menunggu Aktivasi Admin</span>')) + fmtJadwal(p) + '</td>' +
         '<td><div class="btn-group">' +
         '<button class="btn btn-primary btn-sm" onclick="openQuestionManager(\'' + p.id + '\')">📝 Kelola Soal</button>' +
         '<button class="btn btn-warning btn-sm" onclick="previewPkg(\'' + p.id + '\')">👁️ Preview</button>' +
@@ -191,6 +207,7 @@ export function createPanel(ctx) {
         $('pkgToken').value = tokenMap[p.id] || PL.genToken();
         $('pkgExitPin').value = p.exitPin;
         $('pkgActive').checked = !!p.aktif;
+        if ($('pkgMulai')) { $('pkgMulai').value = toLocalInput(PL.tsMs(p.mulaiAt)); $('pkgSelesai').value = toLocalInput(PL.tsMs(p.selesaiAt)); }
       }
     } else {
       $('pkgModalTitle').textContent = role === 'admin' ? 'Buat Paket Soal Baru' : 'Input Paket Soal Baru';
@@ -210,6 +227,7 @@ export function createPanel(ctx) {
         $('pkgToken').value = PL.genToken();
         $('pkgExitPin').value = PL.genPin();
         $('pkgActive').checked = false;
+        if ($('pkgMulai')) { $('pkgMulai').value = ''; $('pkgSelesai').value = ''; }
       }
     }
     openModal('packageModal');
@@ -231,6 +249,15 @@ export function createPanel(ctx) {
       wajibApp: $('pkgWajibApp').checked,
       kumpulSisa: Math.max(0, Math.min(parseInt($('pkgDuration').value, 10) || 60, parseInt($('pkgKumpul').value, 10) || 0))
     };
+    if (role === 'admin' && $('pkgMulai')) {
+      const a = $('pkgMulai').value, b = $('pkgSelesai').value;
+      if ((a && !b) || (!a && b)) { alert('Isi tanggal & jam MULAI dan SELESAI aktif sekaligus, atau kosongkan keduanya.'); return; }
+      if (a && b) {
+        const ma = new Date(a).getTime(), mb = new Date(b).getTime();
+        if (!(mb > ma)) { alert('Waktu selesai aktif harus setelah waktu mulai.'); return; }
+        base.mulaiAt = Timestamp.fromMillis(ma); base.selesaiAt = Timestamp.fromMillis(mb); base.terjadwal = true;
+      } else { base.mulaiAt = null; base.selesaiAt = null; base.terjadwal = false; }
+    }
     const btn = e.submitter || $('packageForm').querySelector('button[type=submit]');
     if (btn) btn.disabled = true;
     try {
@@ -303,7 +330,14 @@ export function createPanel(ctx) {
   async function togglePkgActive(id) {
     const p = getPkg(id);
     if (!p) return;
-    const next = !p.aktif;
+    const now = Date.now();
+    const activeNow = PL.pkgActiveNow(p, now);
+    const next = !activeNow;
+    const upd = { aktif: next };
+    if (!next && PL.inSchedule(p, now)) {
+      if (!confirm('Paket sedang aktif karena jadwal. Nonaktifkan sekarang dan hapus jadwalnya?')) return;
+      upd.mulaiAt = null; upd.selesaiAt = null; upd.terjadwal = false;
+    }
     if (next && !(p.jumlahSoal > 0) && !confirm('Paket ini belum punya soal. Tetap diaktifkan?')) return;
     try {
       const b = writeBatch(db);
@@ -311,9 +345,9 @@ export function createPanel(ctx) {
         tokenMap[id] = PL.genToken();
         b.set(doc(db, 'token', id), { token: tokenMap[id] });
       }
-      b.update(doc(db, 'paket', id), { aktif: next });
+      b.update(doc(db, 'paket', id), upd);
       await b.commit();
-      p.aktif = next;
+      Object.assign(p, upd);
       renderPackages();
       showToast('Status paket: ' + (next ? 'AKTIF (siswa bisa melihat dan memasukkan token)' : 'Nonaktif'));
     } catch (e) { alert(friendlyError(e)); }
@@ -861,12 +895,21 @@ export function createPanel(ctx) {
     downloadCSV(rows, 'analisis_soal_' + safeName(p ? p.judul : 'ujian') + '.csv');
   }
 
+  // judul naskah pada kop PDF (ubah di sini bila jenis asesmennya berbeda)
+  const JUDUL_NASKAH = 'ASESMEN SUMATIF AKHIR SEMESTER';
+  const SINGKATAN_NASKAH = 'ASAS';
+
   async function exportPDF(withKey, pidArg) {
     const pid = pidArg || selectedPkgId;
     if (!pid) return;
+    const w = window.open('', '_blank');      // dibuka langsung dari klik agar tidak diblokir pop-up
+    if (!w) { alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu klik lagi.'); return; }
+    w.document.write('<p style="font:14px Arial;padding:20px">Menyiapkan naskah soal...</p>');
     const pkg = getPkg(pid) || {};
-    try { if (qsPkg !== pid) await loadQuestions(pid); } catch (e) { alert('Gagal memuat soal: ' + friendlyError(e)); return; }
-    if (!qs.length) { alert('Belum ada soal dalam paket ini.'); return; }
+    try { if (qsPkg !== pid) await loadQuestions(pid); } catch (e) { w.close(); alert('Gagal memuat soal: ' + friendlyError(e)); return; }
+    if (!qs.length) { w.close(); alert('Belum ada soal dalam paket ini.'); return; }
+    let kopSrc = new URL('kop.png', location.href).href;
+    try { const r = await fetch(kopSrc); if (r.ok) kopSrc = URL.createObjectURL(await r.blob()); } catch (e) { /* pakai alamat biasa */ }
     const L = ['A', 'B', 'C', 'D', 'E', 'F'];
     const body = qs.map((q, i) => {
       let opts = '', key = '';
@@ -900,26 +943,41 @@ export function createPanel(ctx) {
           esc(q.type === 'pg' ? (q.answer || '-') : q.type === 'pg_kompleks' ? ((q.answers || []).slice().sort().join(', ') || '-') : (q.statements || []).map((st, j) => (j + 1) + ':' + (st.answer === 'B' ? 'Benar' : 'Salah')).join(' | ')) + '</td></tr>').join('') + '</tbody></table></div>';
     }
     const title = (withKey ? 'Soal dan Kunci - ' : 'Soal - ') + (pkg.judul || 'Paket');
-    const sekolah = NAMA_SEKOLAH || '';
+    const tMulai = PL.tsMs(pkg.mulaiAt), tSelesai = PL.tsMs(pkg.selesaiAt);
+    const ref = new Date(tMulai || Date.now());
+    const bln = ref.getMonth(), thn = ref.getFullYear();
+    const ganjil = bln >= 6;
+    const judulNaskah = JUDUL_NASKAH + ' (' + SINGKATAN_NASKAH + ') ' + (ganjil ? 'I' : 'II');
+    const tahunAjaran = (ganjil ? thn + '/' + (thn + 1) : (thn - 1) + '/' + thn);
+    const tglF = (ms, wd) => new Date(ms).toLocaleDateString('id-ID', { weekday: wd ? 'long' : undefined, day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+    let hariTgl = '................................';
+    if (tMulai) {
+      hariTgl = tglF(tMulai, true);
+      if (tSelesai && tglF(tSelesai, false) !== tglF(tMulai, false)) hariTgl += ' s.d. ' + tglF(tSelesai, true);
+    }
+    const mapelTxt = String(pkg.mapel || '').toUpperCase() + (pkg.agamaTarget ? ' (' + String(pkg.agamaTarget).toUpperCase() + ')' : '');
+    const kelasTxt = PL.kelasLabel(pkg.kelasTarget);
     const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
       '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">' +
       '<style>@page{size:A4;margin:16mm 14mm}body{font:12.5pt/1.45 "Times New Roman",serif;color:#000;margin:0}' +
       '.bar{position:sticky;top:0;background:#1e3a8a;color:#fff;padding:8px 14px;font:14px Arial,sans-serif}.bar button{margin-left:10px;padding:6px 12px;border:0;border-radius:6px;cursor:pointer;font-weight:700}' +
       '@media print{.bar{display:none}}.wrap{padding:10px 18px}' +
-      'h1{font-size:15pt;margin:0;text-align:center}.sub{text-align:center;font-size:11pt;margin:2px 0 8px}.meta{border-top:2px solid #000;border-bottom:1px solid #000;padding:5px 0;margin:6px 0 12px;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:11pt}' +
+      '.kop{display:block;width:100%;margin:0 0 6px}.ttl{text-align:center;font-weight:700;font-size:13pt;line-height:1.35;margin:6px 0 8px}.kj{font:bold 10.5pt Arial,sans-serif;margin-top:4px;color:#166534}.mt{border-collapse:collapse;margin:0 0 12px 12%;font-size:12.5pt}.mt td{padding:1px 6px 1px 0;vertical-align:top}' +
       '.idn{margin:0 0 10px;font-size:11pt}.q{display:flex;gap:8px;margin:0 0 12px;break-inside:avoid}.qn{flex:0 0 26px;font-weight:700;text-align:right}.qb{flex:1;min-width:0}' +
       '.ins{font:italic 9.5pt Arial,sans-serif;color:#555;margin-bottom:2px}.qt{white-space:pre-wrap;margin-bottom:4px}img{max-width:100%;max-height:70mm;display:block;margin:4px 0}' +
       '.opts{margin-top:3px}.opt{display:flex;gap:6px;margin:1px 0}.opt.key{font-weight:700;text-decoration:underline}' +
       '.bs,.kt{border-collapse:collapse;width:100%;margin-top:4px;font-size:11.5pt}.bs th,.bs td,.kt th,.kt td{border:1px solid #000;padding:3px 6px;vertical-align:top}.bs .c{text-align:center}' +
       '.kk{margin-top:3px;font:bold 10.5pt Arial,sans-serif;color:#166534}.pb{break-before:page}.pb h3{text-align:center}</style></head><body>' +
       '<div class="bar">Pratinjau cetak. Pada jendela cetak pilih <b>Simpan sebagai PDF</b>. <button onclick="window.print()">Cetak / Simpan PDF</button></div>' +
-      '<div class="wrap"><h1>' + esc((withKey ? 'NASKAH SOAL DAN KUNCI JAWABAN' : 'NASKAH SOAL')) + '</h1><div class="sub">' + esc(sekolah) + '</div>' +
-      '<div class="meta"><span>Paket: <b>' + esc(pkg.judul || '') + '</b></span><span>Mapel: <b>' + esc(pkg.mapel || '') + '</b></span><span>Waktu: <b>' + esc(pkg.durasi || '-') + ' menit</b></span><span>Jumlah soal: <b>' + qs.length + '</b></span></div>' +
+      '<div class="wrap"><img class="kop" src="' + esc(kopSrc) + '" alt="">' +
+      '<div class="ttl">' + esc(judulNaskah) + '<br>TAHUN AJARAN ' + esc(tahunAjaran) + (withKey ? '<div class="kj">NASKAH SOAL DAN KUNCI JAWABAN</div>' : '') + '</div>' +
+      '<table class="mt"><tr><td>Mata Pelajaran</td><td>:</td><td>' + esc(mapelTxt) + '</td></tr>' +
+      '<tr><td>Kelas</td><td>:</td><td>' + esc(kelasTxt) + '</td></tr>' +
+      '<tr><td>Hari dan Tanggal</td><td>:</td><td>' + esc(hariTgl) + '</td></tr>' +
+      '<tr><td>Alokasi Waktu</td><td>:</td><td>' + esc(pkg.durasi || '-') + ' menit</td></tr></table>' +
       (withKey ? '' : '<div class="idn">Nama: ........................................ &nbsp; Kelas: ............ &nbsp; No. Absen: ......</div>') +
       body + keyTable + '</div>' +
       '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},900)})<\/script></body></html>';
-    const w = window.open('', '_blank');
-    if (!w) { alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu klik lagi.'); return; }
     w.document.open(); w.document.write(html); w.document.close();
   }
 

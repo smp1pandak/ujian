@@ -324,6 +324,29 @@
     if (!target) return true;
     return normAgama(agamaSiswa) === normAgama(target);
   }
+  // ---------- jadwal aktif paket ----------
+  function tsMs(v) { return v && typeof v.toMillis === 'function' ? v.toMillis() : (typeof v === 'number' ? v : 0); }
+  // aktif bila diaktifkan manual ATAU sedang berada di dalam jadwal mulai-selesai
+  function inSchedule(p, now) { var a = tsMs(p.mulaiAt), b = tsMs(p.selesaiAt); return !!(a && b && a <= now && now <= b); }
+  function pkgActiveNow(p, now) { return !!p.aktif || inSchedule(p, now == null ? Date.now() : now); }
+  function pkgStatus(p, now) {
+    now = now == null ? Date.now() : now;
+    if (p.aktif) return 'manual';
+    if (inSchedule(p, now)) return 'jadwal';
+    var a = tsMs(p.mulaiAt), b = tsMs(p.selesaiAt);
+    if (a && b) return now < a ? 'menunggu' : 'lewat';
+    return 'nonaktif';
+  }
+  var ROMAN = { 7: 'VII (Tujuh)', 8: 'VIII (Delapan)', 9: 'IX (Sembilan)' };
+  function kelasLabel(targets) {
+    if (!targets || !targets.length) return 'Semua kelas';
+    return targets.map(function (t) {
+      var m = String(t).match(/^(\d+)\s*([A-Za-z]*)$/);
+      if (!m) return String(t);
+      if (!m[2]) return ROMAN[m[1]] || m[1];
+      return ({ 7: 'VII', 8: 'VIII', 9: 'IX' }[m[1]] || m[1]) + ' ' + m[2].toUpperCase();
+    }).join(', ');
+  }
   function formatKelasTarget(targets) {
     if (!targets || !targets.length) return 'Semua kelas';
     return targets.map(function (x) { return /^\d+$/.test(x) ? 'Semua kelas ' + x : 'Kelas ' + x; }).join(', ');
@@ -595,7 +618,7 @@
 
   root_export({
     esc: esc, uid: uid, safeUrl: safeUrl,
-    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, normKelas: normKelas, tingkatOf: tingkatOf, parseKelasTarget: parseKelasTarget, kelasMatch: kelasMatch, normAgama: normAgama, agamaMatch: agamaMatch, AGAMA_LIST: AGAMA_LIST, formatKelasTarget: formatKelasTarget, richCheck: richCheck, formatKey: formatKey, formatAnswer: formatAnswer,
+    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, normKelas: normKelas, tingkatOf: tingkatOf, parseKelasTarget: parseKelasTarget, kelasMatch: kelasMatch, tsMs: tsMs, inSchedule: inSchedule, pkgActiveNow: pkgActiveNow, pkgStatus: pkgStatus, kelasLabel: kelasLabel, normAgama: normAgama, agamaMatch: agamaMatch, AGAMA_LIST: AGAMA_LIST, formatKelasTarget: formatKelasTarget, richCheck: richCheck, formatKey: formatKey, formatAnswer: formatAnswer,
     splitQuestions: splitQuestions, joinQuestions: joinQuestions,
     evaluate: evaluate, scoreAll: scoreAll, isAnswered: isAnswered, calcStats: calcStats,
     seededShuffle: seededShuffle, randomCode: randomCode, genToken: genToken, genPin: genPin,
