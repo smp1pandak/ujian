@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError
-} from './fb.js?v=20261129e';
+} from './fb.js?v=20261204a';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -139,7 +139,7 @@ export function createPanel(ctx) {
     }
     if (role === 'admin') {
       tbody.innerHTML = pkgs.map((p) => '<tr>' +
-        '<td><strong>' + esc(p.judul) + '</strong><br><small class="muted">' + esc(p.mapel) + '</small><br><small class="badge badge-blue">' + esc(PL.formatKelasTarget(p.kelasTarget)) + '</small></td>' +
+        '<td><strong>' + esc(p.judul) + '</strong><br><small class="muted">' + esc(p.mapel) + '</small><br><small class="badge badge-blue">' + esc(PL.formatKelasTarget(p.kelasTarget)) + '</small>' + (p.agamaTarget ? ' <small class="badge badge-amber">Agama ' + esc(p.agamaTarget) + '</small>' : '') + '</td>' +
         '<td>' + esc(p.createdByName || 'Admin') + '</td>' +
         '<td>' + p.durasi + ' mnt &bull; <strong>' + (p.jumlahSoal || 0) + '</strong> soal</td>' +
         '<td>' + (tokenMap[p.id] ? '<span class="code-pill">' + esc(tokenMap[p.id]) + '</span>' : '<span class="badge badge-red">belum ada</span>') +
@@ -153,7 +153,7 @@ export function createPanel(ctx) {
         '<button class="btn btn-danger btn-sm" onclick="deletePackage(\'' + p.id + '\')">Hapus</button></div></td></tr>').join('');
     } else {
       tbody.innerHTML = pkgs.map((p) => '<tr>' +
-        '<td><strong>' + esc(p.judul) + '</strong><br><small class="badge badge-blue">' + esc(PL.formatKelasTarget(p.kelasTarget)) + '</small></td><td>' + esc(p.mapel) + '</td><td>' + p.durasi + ' menit</td>' +
+        '<td><strong>' + esc(p.judul) + '</strong><br><small class="badge badge-blue">' + esc(PL.formatKelasTarget(p.kelasTarget)) + '</small>' + (p.agamaTarget ? ' <small class="badge badge-amber">Agama ' + esc(p.agamaTarget) + '</small>' : '') + '</td><td>' + esc(p.mapel) + '</td><td>' + p.durasi + ' menit</td>' +
         '<td><strong>' + (p.jumlahSoal || 0) + '</strong> soal</td>' +
         '<td>' + (p.aktif ? '<span class="badge badge-green">Aktif</span>' : '<span class="badge badge-amber">Menunggu Aktivasi Admin</span>') + '</td>' +
         '<td><div class="btn-group">' +
@@ -181,6 +181,7 @@ export function createPanel(ctx) {
       $('pkgDuration').value = p.durasi;
       $('pkgAcak').checked = p.acak !== false;
       $('pkgKelas').value = (p.kelasTarget || []).join(', ');
+      $('pkgAgama').value = p.agamaTarget || '';
       $('pkgKumpul').value = p.kumpulSisa || 0;
       $('pkgMaxPel').value = p.maxPelanggaran == null ? 3 : p.maxPelanggaran;
       $('pkgWajibApp').checked = !!p.wajibApp;
@@ -197,6 +198,7 @@ export function createPanel(ctx) {
       $('pkgDuration').value = 60;
       $('pkgAcak').checked = true;
       $('pkgKelas').value = '';
+      $('pkgAgama').value = '';
       $('pkgKumpul').value = 0;
       $('pkgMaxPel').value = 3;
       $('pkgWajibApp').checked = false;
@@ -218,6 +220,7 @@ export function createPanel(ctx) {
       durasi: parseInt($('pkgDuration').value, 10) || 60,
       acak: $('pkgAcak').checked,
       kelasTarget: PL.parseKelasTarget($('pkgKelas').value),
+      agamaTarget: PL.normAgama($('pkgAgama').value),
       maxPelanggaran: Math.max(0, parseInt($('pkgMaxPel').value, 10) || 0),
       wajibApp: $('pkgWajibApp').checked,
       kumpulSisa: Math.max(0, Math.min(parseInt($('pkgDuration').value, 10) || 60, parseInt($('pkgKumpul').value, 10) || 0))

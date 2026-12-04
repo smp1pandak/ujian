@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261129e" />
-  <script src="logic.js?v=20261129e"></script>
+  <link rel="stylesheet" href="style.css?v=20261204a" />
+  <script src="logic.js?v=20261204a"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -255,7 +255,7 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261129e';
+} from './fb.js?v=20261204a';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -378,7 +378,7 @@ window.renderDashboard = async function renderDashboard() {
     const qs = await getDocs(query(collection(db, 'paket'), where('aktif', '==', true)));
     const actNow = lsGet(LS.active(me.uid));
     paketList = qs.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .filter((p) => PL.kelasMatch(me.kelas, p.kelasTarget) || (actNow && actNow.pkgId === p.id));
+      .filter((p) => (PL.kelasMatch(me.kelas, p.kelasTarget) && PL.agamaMatch(me.agama, p.agamaTarget)) || (actNow && actNow.pkgId === p.id));
     statusMap = {};
     await Promise.all(paketList.map(async (p) => {
       const hid = p.id + '_' + me.uid;

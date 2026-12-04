@@ -29,7 +29,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (isGuru() && resource.data.createdBy == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['judul', 'mapel', 'durasi', 'acak', 'jumlahSoal', 'kelasTarget', 'kumpulSisa', 'maxPelanggaran', 'wajibApp']));
+                 .hasOnly(['judul', 'mapel', 'durasi', 'acak', 'jumlahSoal', 'kelasTarget', 'agamaTarget', 'kumpulSisa', 'maxPelanggaran', 'wajibApp']));
       allow delete: if isAdmin() || (isGuru() && resource.data.createdBy == request.auth.uid);
     }
 

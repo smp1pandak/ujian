@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261129e" />
+  <link rel="stylesheet" href="style.css?v=20261204a" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261129e"></script>
+  <script src="logic.js?v=20261204a"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -208,6 +208,14 @@
           <small class="muted">Contoh: <code>7</code> (semua kelas 7), <code>7A</code>, <code>8A, B, C</code> (kelas 8A, 8B, 8C), <code>7, 8A</code>. Harus sama dengan isian Kelas pada data siswa.</small>
         </div>
         <div class="form-group">
+          <label>Khusus agama (untuk mapel Pendidikan Agama)</label>
+          <select id="pkgAgama" class="form-control">
+            <option value="">Semua agama (paket umum)</option>
+            <option>Islam</option><option>Kristen</option><option>Katolik</option><option>Hindu</option><option>Buddha</option><option>Konghucu</option>
+          </select>
+          <small class="muted">Jika dipilih, paket hanya muncul untuk siswa beragama tersebut (pada kelas yang diisi di atas). Contoh: kelas <code>7</code> + Islam. Buat satu paket untuk tiap agama. Agama siswa diisi pada data siswa.</small>
+        </div>
+        <div class="form-group">
           <label>Tombol Kumpulkan aktif saat sisa waktu &le; (menit)</label>
           <input type="number" id="pkgKumpul" class="form-control" min="0" max="300" value="0" />
           <small class="muted">0 = siswa boleh mengumpulkan kapan saja. Contoh 20 = tombol baru aktif pada 20 menit terakhir. Bila waktu habis, jawaban terkumpul otomatis.</small>
@@ -346,8 +354,8 @@ KUNCI: B,S,B</pre>
 </div>
 
 <script type="module">
-import { configOk, loginWith, logout, onUser, getProfile, friendlyError } from './fb.js?v=20261129e';
-import { createPanel } from './panel.js?v=20261129e';
+import { configOk, loginWith, logout, onUser, getProfile, friendlyError } from './fb.js?v=20261204a';
+import { createPanel } from './panel.js?v=20261204a';
 
 const $ = (id) => document.getElementById(id);
 let P = null, me = null, handling = null, currentView = 'packages';

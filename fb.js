@@ -2,14 +2,14 @@
    SDK dimuat dari CDN resmi Google (gstatic), tidak memakai kuota Firebase Hosting. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
-  getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword, deleteUser,
+  getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword, deleteUser, EmailAuthProvider, reauthenticateWithCredential,
   signOut, onAuthStateChanged, setPersistence, browserSessionPersistence, browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   initializeFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, writeBatch, serverTimestamp, Timestamp, getCountFromServer
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig, EMAIL_DOMAIN, NAMA_SEKOLAH, SIMPAN_TIAP_DETIK } from "./firebase-config.js?v=20261129e";
+import { firebaseConfig, EMAIL_DOMAIN, NAMA_SEKOLAH, SIMPAN_TIAP_DETIK } from "./firebase-config.js?v=20261204a";
 
 export const configOk = !!firebaseConfig.apiKey && !/ISI_/.test(JSON.stringify(firebaseConfig));
 export { NAMA_SEKOLAH, SIMPAN_TIAP_DETIK };
@@ -36,6 +36,12 @@ export async function loginWith(username, password, remember) {
   return cred.user;
 }
 
+export function currentEmail() { return auth.currentUser ? auth.currentUser.email : ""; }
+export async function changeOwnPassword(oldPw, newPw) {
+  const u = auth.currentUser;
+  await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, oldPw));
+  await updatePassword(u, newPw);
+}
 export function logout() { return signOut(auth); }
 export function onUser(cb) { return onAuthStateChanged(auth, cb); }
 

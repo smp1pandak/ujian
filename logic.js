@@ -306,6 +306,24 @@
     var n = normKelas(kelas), t = tingkatOf(kelas);
     return targets.some(function (x) { return n === x || (/^\d+$/.test(x) && t === x); });
   }
+  // ---------- agama ----------
+  var AGAMA_LIST = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'];
+  function normAgama(a) {
+    var t = String(a || '').trim().toLowerCase().replace(/[^a-z]/g, '');
+    if (!t) return '';
+    if (/^(islam|muslim)/.test(t)) return 'Islam';
+    if (/^(kristen|protestan)/.test(t)) return 'Kristen';
+    if (/^(katolik|katholik|katulik|katholic|catholic)/.test(t)) return 'Katolik';
+    if (/^hindu/.test(t)) return 'Hindu';
+    if (/^(buddha|budha|buda)/.test(t)) return 'Buddha';
+    if (/^(konghucu|khonghucu|konghuchu|kong)/.test(t)) return 'Konghucu';
+    var o = String(a).trim(); return o.charAt(0).toUpperCase() + o.slice(1).toLowerCase();
+  }
+  // paket tanpa target agama -> semua siswa; paket khusus agama -> hanya siswa beragama itu
+  function agamaMatch(agamaSiswa, target) {
+    if (!target) return true;
+    return normAgama(agamaSiswa) === normAgama(target);
+  }
   function formatKelasTarget(targets) {
     if (!targets || !targets.length) return 'Semua kelas';
     return targets.map(function (x) { return /^\d+$/.test(x) ? 'Semua kelas ' + x : 'Kelas ' + x; }).join(', ');
@@ -510,6 +528,7 @@
     var iNisn = idx(['NISN', 'NIS', 'NOMOR_PESERTA', 'ID']);
     var iKelas = idx(['KELAS', 'ROMBEL']);
     var iMapel = idx(['MAPEL', 'MATA_PELAJARAN']);
+    var iAgama = idx(['AGAMA']);
     var iUser = idx(['USERNAME', 'USER']);
     var iPass = idx(['PASSWORD', 'KATA_SANDI', 'SANDI']);
     if (iNama < 0) return { list: list, errors: ['Kolom NAMA tidak ditemukan pada baris judul.'] };
@@ -521,7 +540,7 @@
       var nama = get(cols, iNama);
       var baris = r + 1;
       if (!nama) { errors.push('Baris ' + baris + ': nama kosong.'); continue; }
-      var nisn = get(cols, iNisn), kelas = get(cols, iKelas), mapel = get(cols, iMapel);
+      var nisn = get(cols, iNisn), kelas = get(cols, iKelas), mapel = get(cols, iMapel), agama = normAgama(get(cols, iAgama));
       var user = get(cols, iUser).toLowerCase();
       if (!user) user = role === 'siswa' ? String(nisn).toLowerCase() : usernameFromName(nama);
       user = user.replace(/\s+/g, '');
@@ -535,7 +554,7 @@
       if (pass.length < 6) { errors.push('Baris ' + baris + ' (' + nama + '): password minimal 6 karakter.'); continue; }
       taken.add(user);
       var u = { role: role, nama: nama, username: user, password: pass };
-      if (role === 'siswa') { u.nisn = nisn; u.kelas = kelas; } else { u.mapel = mapel; }
+      if (role === 'siswa') { u.nisn = nisn; u.kelas = kelas; u.agama = agama; } else { u.mapel = mapel; }
       list.push(u);
     }
     return { list: list, errors: errors };
@@ -564,9 +583,9 @@
       '</body></html>';
   }
   function templateSiswaRows() {
-    return [['NAMA', 'NISN', 'KELAS', 'USERNAME', 'PASSWORD'],
-      ['Contoh Siswa Satu', '0051234001', 'VII A', '', ''],
-      ['Contoh Siswa Dua', '0051234002', 'VII A', '', '']];
+    return [['NAMA', 'NISN', 'KELAS', 'AGAMA', 'USERNAME', 'PASSWORD'],
+      ['Contoh Siswa Satu', '0051234001', 'VII A', 'Islam', '', ''],
+      ['Contoh Siswa Dua', '0051234002', 'VII A', 'Kristen', '', '']];
   }
   function templateGuruRows() {
     return [['NAMA', 'MAPEL', 'USERNAME', 'PASSWORD'],
@@ -576,7 +595,7 @@
 
   root_export({
     esc: esc, uid: uid, safeUrl: safeUrl,
-    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, normKelas: normKelas, tingkatOf: tingkatOf, parseKelasTarget: parseKelasTarget, kelasMatch: kelasMatch, formatKelasTarget: formatKelasTarget, richCheck: richCheck, formatKey: formatKey, formatAnswer: formatAnswer,
+    typeLabel: typeLabel, typeBadge: typeBadge, rich: rich, normKelas: normKelas, tingkatOf: tingkatOf, parseKelasTarget: parseKelasTarget, kelasMatch: kelasMatch, normAgama: normAgama, agamaMatch: agamaMatch, AGAMA_LIST: AGAMA_LIST, formatKelasTarget: formatKelasTarget, richCheck: richCheck, formatKey: formatKey, formatAnswer: formatAnswer,
     splitQuestions: splitQuestions, joinQuestions: joinQuestions,
     evaluate: evaluate, scoreAll: scoreAll, isAnswered: isAnswered, calcStats: calcStats,
     seededShuffle: seededShuffle, randomCode: randomCode, genToken: genToken, genPin: genPin,

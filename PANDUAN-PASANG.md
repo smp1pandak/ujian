@@ -1,0 +1,111 @@
+# Panduan Pasang – Asesmen Berbasis Online SMP Negeri 1 Pandak (PansaExam)
+
+Isi paket:
+
+| Berkas | Fungsi |
+|---|---|
+| `index.html` | Laman siswa (login, token, mengerjakan, kumpul) |
+| `guru.html` | Laman guru (paket soal, import soal, hasil, rilis nilai) |
+| `admin.html` | Laman admin (semua paket, token, PIN, akun siswa/guru, hasil, reset, backup) |
+| `firebase-config.js` | **Satu-satunya berkas yang wajib Anda edit** (isi konfigurasi Firebase) |
+| `firestore.rules` | Aturan keamanan database (tempel di Firebase Console) |
+| `fb.js`, `logic.js`, `panel.js`, `style.css` | Mesin aplikasi (jangan diubah) |
+| `logo.png`, `favicon.png` | Logo sekolah |
+| `templates/` | Template Excel/CSV/Word untuk siswa, guru, dan soal |
+
+Aturan keamanan di berkas `firestore.rules` **menggantikan** Rules contoh pada dokumen panduan sebelumnya. Pakai yang ini.
+
+---
+
+## Langkah 1 – Buat proyek Firebase
+1. Buka https://console.firebase.google.com, masuk dengan akun Google sekolah.
+2. **Create a project** → nama `pansa-ujian` → Google Analytics boleh dimatikan → Create.
+3. **Jangan** upgrade ke paket Blaze. Tetap paket **Spark (gratis)**.
+
+## Langkah 2 – Daftarkan aplikasi web
+1. Beranda proyek → ikon **`</>` (Web)** → nama aplikasi `pansa-ujian` → **jangan** centang Hosting → Register app.
+2. Salin isi `firebaseConfig` yang tampil (apiKey, authDomain, projectId, dst).
+3. Buka `firebase-config.js`, ganti semua teks `ISI_...` dengan nilai tersebut. Simpan.
+
+## Langkah 3 – Aktifkan Authentication
+1. **Build → Authentication → Get started**.
+2. Tab **Sign-in method** → **Email/Password** → Enable → Save.
+
+## Langkah 4 – Buat Firestore Database
+1. **Build → Firestore Database → Create database**.
+2. Pilih lokasi **asia-southeast2 (Jakarta)** (atau `asia-southeast1` Singapura). Lokasi tidak bisa diganti nanti.
+3. Mode **Production mode** → Create.
+
+## Langkah 5 – Pasang Rules
+1. Firestore Database → tab **Rules**.
+2. Hapus semua isi, tempel seluruh isi `firestore.rules`, klik **Publish**.
+
+## Langkah 6 – Pasang situs di GitHub Pages (gratis, https)
+1. Buat akun/masuk https://github.com → **New repository** → nama `ujian` → Public → Create.
+2. **Add file → Upload files**: unggah semua berkas (kecuali `PANDUAN-PASANG.md` jika mau) dan folder `templates`. Commit.
+3. **Settings → Pages** → Source: *Deploy from a branch* → Branch `main` / folder `/ (root)` → Save.
+4. Tunggu 1–3 menit. Alamat situs: `https://NAMA-AKUN.github.io/ujian/`
+   - Siswa: `.../ujian/` (atau `index.html`), Guru: `.../ujian/guru.html`, Admin: `.../ujian/admin.html`
+
+> `firebase-config.js` berisi apiKey. Itu memang boleh publik; keamanan ada pada Rules. Namun **jangan pernah mengunggah berkas backup kunci jawaban** ke GitHub.
+
+## Langkah 7 – Izinkan domain GitHub di Firebase
+Authentication → **Settings → Authorized domains → Add domain** → `NAMA-AKUN.github.io`.
+(Tanpa ini muncul pesan "Domain situs ini belum diizinkan".)
+
+## Langkah 8 – Buat akun admin pertama (manual, sekali saja)
+1. Authentication → tab **Users → Add user**: Email `admin@pansa.exam`, Password pilihan Anda (min. 6 karakter) → Add. Salin **User UID**-nya.
+2. Firestore Database → **Start collection** → ID koleksi `users` → Document ID = **UID tadi** → tambahkan field (tipe string):
+   - `role` = `admin`
+   - `nama` = `Administrator`
+   - `username` = `admin`
+   Perhatian: nama koleksi harus tepat **`users`** (pakai huruf s), dan nama field harus `role`, `nama`, `username` (bukan `users`).
+3. Buka `admin.html` di situs Anda → ketik Username `admin` (atau email lengkap yang tadi Anda daftarkan) + password tadi.
+
+## Langkah 9 – Isi data
+1. Admin → **Peserta & Guru** → **Import Guru** dan **Import Siswa** (pakai template di folder `templates/`). Kolom USERNAME/PASSWORD boleh kosong (dibuat otomatis: siswa = NISN, password 6 karakter acak).
+   - 672 akun memakan ±5–7 menit. **Biarkan halaman terbuka.** Jika terhenti, impor berkas yang sama lagi; akun yang sudah ada dilewati.
+   - Unduh **Daftar Akun (CSV)** dan cetak/bagikan ke wali kelas.
+2. Admin atau guru → **Paket Soal** → buat paket → **Kelola Soal** → input manual atau **Import** (Word `.docx`/`.doc`, Excel, CSV).
+3. Admin menetapkan **Token** dan **PIN Keluar** (tombol Acak), lalu **mengaktifkan** paket.
+4. Atur juga **Berlaku untuk kelas** (kosong = semua kelas; `7` = semua kelas 7; `7A`; `8A, B, C`) dan **Tombol Kumpulkan aktif saat sisa waktu ≤ N menit** (0 = kapan saja). Isian Kelas pada data siswa harus konsisten (mis. `7A`, `8B`). Pembatasan kelas bersifat penyaring tampilan; yang mengamankan ujian tetap token.
+
+## Langkah 10 – Uji coba sebelum hari H
+1. Buat satu paket uji (3 soal) dan satu akun siswa uji, kerjakan dari HP.
+2. Cek: soal tampil, jawaban tersimpan, kumpul, PIN keluar, nilai muncul setelah admin/guru menekan **Rilis Nilai**.
+3. Hapus data uji lewat **Reset** di menu Hasil.
+
+## Hari ujian
+- Bagikan token di ruang ujian pada jam mulai. Paket diaktifkan oleh admin sebelumnya.
+- Siswa **mulai bersamaan** tidak masalah; sistem sudah dirancang ringan (1 unduhan soal per siswa, jawaban disimpan lokal dan dikirim ±5 menit sekali + saat kumpul).
+- Jika sinyal putus, jawaban aman di perangkat dan terkirim otomatis saat sinyal kembali. Waktu dihitung dengan jam server, jadi mengganti jam HP tidak berpengaruh.
+- Setelah selesai, siswa butuh **PIN Keluar** dari pengawas untuk kembali ke dashboard.
+- **Sesudahnya:** guru/admin → Hasil → **Tampilkan/Muat Hasil** → (opsional) **Rilis Nilai** → **Export CSV**.
+
+## Batas kuota gratis (penting)
+Perkiraan 1 sesi ujian 672 siswa ≈ **15.000 bacaan** dan **7.500 tulisan** (batas harian 50.000 / 20.000). Jadi:
+- **Maksimal 2 sesi per siswa per hari.** 3 sesi akan melewati kuota tulis.
+- Memuat daftar akun atau hasil = 1 bacaan per baris. Hindari memuat berulang saat ujian berlangsung.
+- Kuota reset sekitar pukul 14.00–15.00 WIB. Pantau di Firestore → tab **Usage**.
+- Angka di atas adalah perhitungan rancangan, bukan angka resmi Firebase. Lakukan uji beban kecil sebelum hari H.
+
+## Batasan yang perlu diketahui
+- Rules **belum diuji** pada emulator Firebase (di sini tidak tersedia). Setelah Publish, lakukan Langkah 10 dan periksa tiap peran. Jika ada pesan "Akses ditolak", cek apakah Rules sudah di-Publish dan peran akun benar.
+- Username bisa diganti oleh admin lewat tombol Edit (akun login lama dihapus, diganti yang baru). Syaratnya password awal masih tersimpan di sistem dan peserta belum punya data ujian (jika sudah, Reset dulu). Menghapus pengguna ikut menghapus akun loginnya bila password awal masih tersimpan.
+- Ganti password dari panel admin hanya bisa jika password awal masih tersimpan.
+- Nilai dihitung di browser guru/admin saat tombol Muat/Rilis diklik (tanpa Cloud Functions, karena Spark tidak mendukung).
+- PIN Keluar dan token adalah pembatas praktis, bukan keamanan tingkat tinggi; PIN keluar terbaca oleh siswa yang paham alat pengembang browser.
+- Beberapa jaringan sekolah memblokir koneksi Firebase; aplikasi otomatis beralih ke mode long-polling. Bila tetap gagal, coba data seluler.
+
+
+## Melanjutkan ujian setelah HP mati / aplikasi ditutup
+Siswa login lagi, menekan **Lanjutkan Ujian**, lalu memasukkan **token yang berlaku saat itu**. Jika token diganti pengawas, siswa harus memakai token baru. Jawaban lama dipulihkan. Waktu tetap berjalan sejak mulai. **Wajib:** tempel ulang isi `firestore.rules` terbaru di Firebase Console > Firestore > Rules, lalu Publish (ada aturan baru untuk memeriksa token saat lanjut).
+
+## Paket Pendidikan Agama (per agama)
+1. Isi **Agama** pada data siswa (menu Peserta & Guru > Edit), atau pada kolom `AGAMA` di file import siswa. Untuk siswa yang sudah terdaftar, pakai tombol **Isi Agama Massal** dengan file berisi kolom `USERNAME` (atau `NISN`) dan `AGAMA`.
+2. Buat satu paket untuk tiap agama (mis. "PAI Kelas 7", "PAK Kelas 7", "Pend. Katolik Kelas 7"). Pada tiap paket isi **Berlaku untuk kelas** (mis. `7`) dan pilih **Khusus agama**.
+3. Siswa hanya melihat paket umum dan paket agamanya sendiri. Siswa yang agamanya belum diisi tidak melihat paket khusus agama.
+4. Tempel ulang isi `firestore.rules` terbaru dan Publish (guru boleh mengubah kolom agama paket).
+
+## Profil admin
+Klik kartu nama di sisi kiri bawah (di atas tombol Keluar) untuk mengganti nama dan password admin.
