@@ -2,8 +2,8 @@
    paket soal, editor soal, import Word/Excel/CSV, preview, hasil, analisis, rilis nilai. */
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
-  writeBatch, serverTimestamp, getCountFromServer, friendlyError
-} from './fb.js?v=20261204b';
+  writeBatch, serverTimestamp, getCountFromServer, friendlyError, NAMA_SEKOLAH
+} from './fb.js?v=20261204c';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -833,12 +833,102 @@ export function createPanel(ctx) {
     } catch (e) { alert('Gagal reset: ' + friendlyError(e)); }
   }
 
+
+  // ------------------------------------------------------------ ekspor analisis (CSV) & soal (PDF lewat cetak browser)
+  function exportAnalysisCSV() {
+    if (!rc || !rc.items.length) { alert('Belum ada data. Klik "Tampilkan / Muat Hasil" lebih dulu.'); return; }
+    const p = getPkg(rc.pid);
+    const done = rc.rows.filter((r) => r.data.selesai);
+    const rows = [['No', 'Tipe', 'Soal', 'Kunci', 'Peserta Selesai', 'Benar', 'Salah', 'Kosong', '% Ketuntasan', 'Kategori', 'Distribusi Jawaban']];
+    rc.items.forEach((q, idx) => {
+      let ok = 0, kosong = 0; const dist = {};
+      done.forEach((r) => {
+        const ans = r.data.jawaban ? r.data.jawaban[q.id] : undefined;
+        if (PL.evaluate(q, ans, rc.kunci[q.id])) ok++;
+        let k = 'Kosong';
+        if (q.type === 'pg' && ans) k = ans;
+        else if (q.type === 'pg_kompleks' && Array.isArray(ans) && ans.length) k = ans.slice().sort().join('+');
+        else if (q.type === 'benar_salah' && Array.isArray(ans) && ans.some((x) => x)) k = ans.map((x) => x || '-').join('');
+        if (k === 'Kosong') kosong++;
+        dist[k] = (dist[k] || 0) + 1;
+      });
+      const pct = done.length ? Math.round(ok / done.length * 100) : 0;
+      const cat = !done.length ? '-' : (pct >= 70 ? 'Mudah' : (pct >= 35 ? 'Sedang' : 'Sukar'));
+      const plain = String(q.text || '').replace(/\s+/g, ' ').trim();
+      rows.push([idx + 1, ({ pg: 'PG', pg_kompleks: 'PG Kompleks', benar_salah: 'Benar/Salah' })[q.type] || q.type, plain, PL.formatKey(q, rc.kunci[q.id]),
+        done.length, ok, done.length - ok, kosong, pct, cat, Object.entries(dist).map(([k, v]) => k + ': ' + v).join(' | ')]);
+    });
+    downloadCSV(rows, 'analisis_soal_' + safeName(p ? p.judul : 'ujian') + '.csv');
+  }
+
+  async function exportPDF(withKey, pidArg) {
+    const pid = pidArg || selectedPkgId;
+    if (!pid) return;
+    const pkg = getPkg(pid) || {};
+    try { if (qsPkg !== pid) await loadQuestions(pid); } catch (e) { alert('Gagal memuat soal: ' + friendlyError(e)); return; }
+    if (!qs.length) { alert('Belum ada soal dalam paket ini.'); return; }
+    const L = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const body = qs.map((q, i) => {
+      let opts = '', key = '';
+      if (q.type === 'pg') {
+        opts = '<div class="opts">' + ['A', 'B', 'C', 'D'].filter((k) => (q.options || {})[k]).map((k) =>
+          '<div class="opt' + (withKey && q.answer === k ? ' key' : '') + '"><b>' + k + '.</b> <span>' + PL.rich(q.options[k]) + '</span></div>').join('') + '</div>';
+        key = q.answer || '-';
+      } else if (q.type === 'pg_kompleks') {
+        opts = '<div class="opts">' + Object.keys(q.options || {}).filter((k) => q.options[k]).map((k) => {
+          const isKey = (q.answers || []).includes(k);
+          return '<div class="opt' + (withKey && isKey ? ' key' : '') + '"><b>' + (withKey && isKey ? '☑' : '☐') + ' ' + k + '.</b> <span>' + PL.rich(q.options[k]) + '</span></div>';
+        }).join('') + '</div>';
+        key = (q.answers || []).slice().sort().join(', ') || '-';
+      } else if (q.type === 'benar_salah') {
+        opts = '<table class="bs"><thead><tr><th style="width:30px">No</th><th>Pernyataan</th>' + (withKey ? '<th style="width:70px">Kunci</th>' : '<th style="width:55px">Benar</th><th style="width:55px">Salah</th>') + '</tr></thead><tbody>' +
+          (q.statements || []).map((st, j) => '<tr><td>' + (j + 1) + '</td><td>' + PL.rich(st.text) + '</td>' +
+            (withKey ? '<td class="c"><b>' + (st.answer === 'B' ? 'Benar' : 'Salah') + '</b></td>' : '<td class="c">☐</td><td class="c">☐</td>') + '</tr>').join('') + '</tbody></table>';
+        key = (q.statements || []).map((st, j) => (j + 1) + ':' + (st.answer === 'B' ? 'B' : 'S')).join(' ');
+      }
+      const instr = q.type === 'pg' ? 'Pilih satu jawaban yang paling tepat.' : (q.type === 'pg_kompleks' ? 'Pilih lebih dari satu jawaban yang benar.' : 'Tentukan Benar atau Salah untuk setiap pernyataan.');
+      return '<div class="q"><div class="qn">' + (i + 1) + '.</div><div class="qb"><div class="ins">' + instr + '</div>' +
+        '<div class="qt">' + PL.rich(q.text) + '</div>' +
+        (q.gambar ? '<img src="' + esc(q.gambar) + '" referrerpolicy="no-referrer" />' : '') +
+        (q.text2 ? '<div class="qt">' + PL.rich(q.text2) + '</div>' : '') + opts +
+        (withKey ? '<div class="kk">Kunci: ' + esc(key) + '</div>' : '') + '</div></div>';
+    }).join('');
+    let keyTable = '';
+    if (withKey) {
+      keyTable = '<div class="pb"><h3>Rekap Kunci Jawaban</h3><table class="kt"><thead><tr><th>No</th><th>Tipe</th><th>Kunci</th></tr></thead><tbody>' +
+        qs.map((q, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(({ pg: 'PG', pg_kompleks: 'PG Kompleks', benar_salah: 'Benar/Salah' })[q.type] || q.type) + '</td><td>' +
+          esc(q.type === 'pg' ? (q.answer || '-') : q.type === 'pg_kompleks' ? ((q.answers || []).slice().sort().join(', ') || '-') : (q.statements || []).map((st, j) => (j + 1) + ':' + (st.answer === 'B' ? 'Benar' : 'Salah')).join(' | ')) + '</td></tr>').join('') + '</tbody></table></div>';
+    }
+    const title = (withKey ? 'Soal dan Kunci - ' : 'Soal - ') + (pkg.judul || 'Paket');
+    const sekolah = NAMA_SEKOLAH || '';
+    const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+      '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">' +
+      '<style>@page{size:A4;margin:16mm 14mm}body{font:12.5pt/1.45 "Times New Roman",serif;color:#000;margin:0}' +
+      '.bar{position:sticky;top:0;background:#1e3a8a;color:#fff;padding:8px 14px;font:14px Arial,sans-serif}.bar button{margin-left:10px;padding:6px 12px;border:0;border-radius:6px;cursor:pointer;font-weight:700}' +
+      '@media print{.bar{display:none}}.wrap{padding:10px 18px}' +
+      'h1{font-size:15pt;margin:0;text-align:center}.sub{text-align:center;font-size:11pt;margin:2px 0 8px}.meta{border-top:2px solid #000;border-bottom:1px solid #000;padding:5px 0;margin:6px 0 12px;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:11pt}' +
+      '.idn{margin:0 0 10px;font-size:11pt}.q{display:flex;gap:8px;margin:0 0 12px;break-inside:avoid}.qn{flex:0 0 26px;font-weight:700;text-align:right}.qb{flex:1;min-width:0}' +
+      '.ins{font:italic 9.5pt Arial,sans-serif;color:#555;margin-bottom:2px}.qt{white-space:pre-wrap;margin-bottom:4px}img{max-width:100%;max-height:70mm;display:block;margin:4px 0}' +
+      '.opts{margin-top:3px}.opt{display:flex;gap:6px;margin:1px 0}.opt.key{font-weight:700;text-decoration:underline}' +
+      '.bs,.kt{border-collapse:collapse;width:100%;margin-top:4px;font-size:11.5pt}.bs th,.bs td,.kt th,.kt td{border:1px solid #000;padding:3px 6px;vertical-align:top}.bs .c{text-align:center}' +
+      '.kk{margin-top:3px;font:bold 10.5pt Arial,sans-serif;color:#166534}.pb{break-before:page}.pb h3{text-align:center}</style></head><body>' +
+      '<div class="bar">Pratinjau cetak. Pada jendela cetak pilih <b>Simpan sebagai PDF</b>. <button onclick="window.print()">Cetak / Simpan PDF</button></div>' +
+      '<div class="wrap"><h1>' + esc((withKey ? 'NASKAH SOAL DAN KUNCI JAWABAN' : 'NASKAH SOAL')) + '</h1><div class="sub">' + esc(sekolah) + '</div>' +
+      '<div class="meta"><span>Paket: <b>' + esc(pkg.judul || '') + '</b></span><span>Mapel: <b>' + esc(pkg.mapel || '') + '</b></span><span>Waktu: <b>' + esc(pkg.durasi || '-') + ' menit</b></span><span>Jumlah soal: <b>' + qs.length + '</b></span></div>' +
+      (withKey ? '' : '<div class="idn">Nama: ........................................ &nbsp; Kelas: ............ &nbsp; No. Absen: ......</div>') +
+      body + keyTable + '</div>' +
+      '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},900)})<\/script></body></html>';
+    const w = window.open('', '_blank');
+    if (!w) { alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu klik lagi.'); return; }
+    w.document.open(); w.document.write(html); w.document.close();
+  }
+
   // ------------------------------------------------------------ antarmuka bagi laman
   const api = {
     openPackageModal, savePackage, releaseNewToken, quickEditPin, togglePkgActive, deletePackage,
     openQuestionManager, closeQuestionManager, openQuestionModal, renderQuestionTypeFields, saveQuestion, deleteQuestion,
     openImportModal, processImportFile, openPreviewModal, previewPkg, renderPreviewBody,
-    switchResultSubTab, openStudentDetail, exportResultsCSV, releaseScores, resetSingleResult, resetAllResultsInPkg,
+    switchResultSubTab, openStudentDetail, exportResultsCSV, exportAnalysisCSV, exportPDF, releaseScores, resetSingleResult, resetAllResultsInPkg,
     loadResultsClick: () => loadResults(true), onResultPkgChange: () => { rc = null; renderResultsView(); },
     closeModal, openModal,
     downloadTemplate, downloadTemplateWord

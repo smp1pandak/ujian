@@ -112,3 +112,7 @@ Klik kartu nama di sisi kiri bawah (di atas tombol Keluar) untuk mengganti nama 
 
 ## Acak soal, pilihan, dan pernyataan
 Pada form paket ada tiga pilihan terpisah: acak urutan soal, acak pilihan jawaban (PG dan PG kompleks), dan acak pernyataan (Benar/Salah). Jika dimatikan, urutannya sama seperti file soal. Urutan acak tiap siswa tetap sama saat halaman dibuka ulang. Pilihan yang memuat "semua jawaban di atas benar", "A dan B benar", dan sejenisnya tidak diacak. Tempel ulang `firestore.rules` terbaru.
+
+## Unduh analisis soal dan PDF soal
+- Menu Hasil: tombol **Export Analisis Soal CSV** (kunci, jumlah benar/salah/kosong, % ketuntasan, kategori, distribusi jawaban per nomor).
+- Kelola Soal dan Preview: tombol **PDF Soal** (tanpa kunci, ada kolom nama) dan **PDF Soal + Kunci** (kunci di tiap soal dan rekap di halaman akhir). Jendela cetak terbuka otomatis; pilih **Simpan sebagai PDF**. Izinkan pop-up untuk situs ini bila diblokir. Berlaku untuk admin dan guru.

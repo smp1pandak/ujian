@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261204b" />
+  <link rel="stylesheet" href="style.css?v=20261204c" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261204b"></script>
+  <script src="logic.js?v=20261204c"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -132,6 +132,8 @@
               <button class="btn btn-primary btn-sm" onclick="openQuestionModal()">+ Tambah Soal Manual</button>
               <button class="btn btn-success btn-sm" onclick="openImportModal()">📥 Import Word / Excel / CSV</button>
               <button class="btn btn-warning btn-sm" onclick="openPreviewModal()">👁️ Preview</button>
+              <button class="btn btn-outline btn-sm" onclick="exportPDF(false)" title="Naskah soal tanpa kunci (simpan sebagai PDF)">📄 PDF Soal</button>
+              <button class="btn btn-outline btn-sm" onclick="exportPDF(true)" title="Naskah soal beserta kunci jawaban">📄 PDF Soal + Kunci</button>
               <button class="btn btn-secondary btn-sm" onclick="closeQuestionManager()">Tutup</button>
             </div>
           </div>
@@ -194,6 +196,7 @@
               <select id="resultPkgSelect" class="form-control" style="width:290px;" onchange="onResultPkgChange()"></select>
               <button class="btn btn-primary btn-sm" onclick="loadResultsClick()">📥 Tampilkan / Muat Hasil</button>
               <button class="btn btn-success btn-sm" onclick="exportResultsCSV()">⬇️ Export Nilai CSV</button>
+              <button class="btn btn-success btn-sm" onclick="exportAnalysisCSV()">⬇️ Export Analisis Soal CSV</button>
             </div>
           </div>
           <div class="alert alert-info" style="font-size:13px;">
@@ -430,6 +433,8 @@ KUNCI: B,S,B</pre>
     </div>
     <div class="modal-body" id="previewModalBody"></div>
     <div class="modal-footer">
+      <button class="btn btn-outline" onclick="exportPDF(false)">📄 PDF Soal</button>
+      <button class="btn btn-outline" onclick="exportPDF(true)">📄 PDF Soal + Kunci</button>
       <button class="btn btn-secondary" onclick="closeModal('previewModal')">Tutup Preview</button>
     </div>
   </div>
@@ -561,8 +566,8 @@ import {
   configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
   serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
   createOrRecoverAccount, changeOtherPassword, changeOwnPassword, currentEmail, closeSecondary, renameAccount, deleteAccount
-} from './fb.js?v=20261204b';
-import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261204b';
+} from './fb.js?v=20261204c';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261204c';
 
 const PL = window.PL;
 window.PL = PL;
