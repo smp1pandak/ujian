@@ -109,3 +109,6 @@ Siswa login lagi, menekan **Lanjutkan Ujian**, lalu memasukkan **token yang berl
 
 ## Profil admin
 Klik kartu nama di sisi kiri bawah (di atas tombol Keluar) untuk mengganti nama dan password admin.
+
+## Acak soal, pilihan, dan pernyataan
+Pada form paket ada tiga pilihan terpisah: acak urutan soal, acak pilihan jawaban (PG dan PG kompleks), dan acak pernyataan (Benar/Salah). Jika dimatikan, urutannya sama seperti file soal. Urutan acak tiap siswa tetap sama saat halaman dibuka ulang. Pilihan yang memuat "semua jawaban di atas benar", "A dan B benar", dan sejenisnya tidak diacak. Tempel ulang `firestore.rules` terbaru.

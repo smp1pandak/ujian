@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError
-} from './fb.js?v=20261204a';
+} from './fb.js?v=20261204b';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -180,6 +180,8 @@ export function createPanel(ctx) {
       $('pkgMapel').value = p.mapel;
       $('pkgDuration').value = p.durasi;
       $('pkgAcak').checked = p.acak !== false;
+      $('pkgAcakOpsi').checked = !!p.acakPilihan;
+      $('pkgAcakPern').checked = !!p.acakPernyataan;
       $('pkgKelas').value = (p.kelasTarget || []).join(', ');
       $('pkgAgama').value = p.agamaTarget || '';
       $('pkgKumpul').value = p.kumpulSisa || 0;
@@ -197,6 +199,8 @@ export function createPanel(ctx) {
       $('pkgMapel').value = role === 'guru' ? (ctx.mapel || '') : '';
       $('pkgDuration').value = 60;
       $('pkgAcak').checked = true;
+      $('pkgAcakOpsi').checked = true;
+      $('pkgAcakPern').checked = true;
       $('pkgKelas').value = '';
       $('pkgAgama').value = '';
       $('pkgKumpul').value = 0;
@@ -219,6 +223,8 @@ export function createPanel(ctx) {
       mapel: $('pkgMapel').value.trim(),
       durasi: parseInt($('pkgDuration').value, 10) || 60,
       acak: $('pkgAcak').checked,
+      acakPilihan: $('pkgAcakOpsi').checked,
+      acakPernyataan: $('pkgAcakPern').checked,
       kelasTarget: PL.parseKelasTarget($('pkgKelas').value),
       agamaTarget: PL.normAgama($('pkgAgama').value),
       maxPelanggaran: Math.max(0, parseInt($('pkgMaxPel').value, 10) || 0),

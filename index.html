@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261204a" />
-  <script src="logic.js?v=20261204a"></script>
+  <link rel="stylesheet" href="style.css?v=20261204b" />
+  <script src="logic.js?v=20261204b"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -255,7 +255,7 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261204a';
+} from './fb.js?v=20261204b';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -559,7 +559,7 @@ async function beginExam(pkg, token) {
   }
 
   try { sessionStorage.setItem('pansaLive', me.uid); } catch (err) { /* abaikan */ }
-  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, kumpulSisa: pkg.kumpulSisa || 0, maxPelanggaran: pkg.maxPelanggaran == null ? 3 : pkg.maxPelanggaran, wajibApp: !!pkg.wajibApp, jumlahSoal: pkg.jumlahSoal || items.length } });
+  lsSet(LS.active(me.uid), { pkgId: pkg.id, paket: { id: pkg.id, judul: pkg.judul, mapel: pkg.mapel, durasi: pkg.durasi, createdBy: pkg.createdBy, exitPin: pkg.exitPin || '', acak: pkg.acak !== false, acakPilihan: !!pkg.acakPilihan, acakPernyataan: !!pkg.acakPernyataan, kumpulSisa: pkg.kumpulSisa || 0, maxPelanggaran: pkg.maxPelanggaran == null ? 3 : pkg.maxPelanggaran, wajibApp: !!pkg.wajibApp, jumlahSoal: pkg.jumlahSoal || items.length } });
   saveLocal();
   startExamUI();
 }
@@ -770,6 +770,19 @@ async function syncNow(why) {
   }
 }
 
+// urutan tampil pilihan/pernyataan per siswa (tetap sama setiap dibuka ulang); jawaban tetap disimpan dengan kunci aslinya
+const NO_SHUFFLE_OPT = /(semua|seluruh|tidak ada|bukan).{0,25}(benar|salah|di atas|diatas|jawaban)|\b[A-E]\s*(dan|&|,|atau)\s*[A-E]\b|salah satu|kecuali|semua opsi|semua pilihan/i;
+function optionOrder(q) {
+  const keys = Object.keys(q.options || {}).filter((k) => q.options[k]);
+  if (!exam.pkg.acakPilihan) return keys;
+  if (keys.some((k) => NO_SHUFFLE_OPT.test(String(q.options[k])))) return keys;
+  return PL.seededShuffle(keys, me.uid + '|' + exam.pkg.id + '|' + q.id + '|o');
+}
+function statementOrder(q) {
+  const idx = (q.statements || []).map((_, i) => i);
+  return exam.pkg.acakPernyataan ? PL.seededShuffle(idx, me.uid + '|' + exam.pkg.id + '|' + q.id + '|s') : idx;
+}
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 function renderCurrentQuestion() {
   if (!exam) return;
   const q = exam.items[exam.idx];
@@ -795,24 +808,24 @@ function renderCurrentQuestion() {
   let instr = '', body = '';
   if (q.type === 'pg') {
     instr = 'Pilihlah <strong>satu</strong> jawaban yang paling tepat (A, B, C, atau D).';
-    body = ['A', 'B', 'C', 'D'].map((k) =>
+    body = optionOrder(q).map((k, pos) =>
       '<div class="cbt-option ' + (ans === k ? 'selected' : '') + '" onclick="selectPG(\'' + q.id + '\',\'' + k + '\')">' +
-      '<div class="cbt-key-circle">' + k + '</div><div style="font-size:' + fontSizePx + 'px;">' + PL.rich((q.options || {})[k] || '') + '</div></div>').join('');
+      '<div class="cbt-key-circle">' + LETTERS[pos] + '</div><div style="font-size:' + fontSizePx + 'px;">' + PL.rich((q.options || {})[k] || '') + '</div></div>').join('');
   } else if (q.type === 'pg_kompleks') {
     instr = 'Pilihan Ganda Kompleks: pilihlah <strong>lebih dari satu</strong> jawaban yang benar dengan mengklik kotak pilihan.';
     const sel = Array.isArray(ans) ? ans : [];
-    body = Object.keys(q.options || {}).filter((k) => q.options[k]).map((k) =>
+    body = optionOrder(q).map((k, pos) =>
       '<div class="cbt-option ' + (sel.includes(k) ? 'selected' : '') + '" onclick="togglePGK(\'' + q.id + '\',\'' + k + '\')">' +
-      '<div class="cbt-key-circle cbt-key-square">' + (sel.includes(k) ? '✓' : k) + '</div>' +
-      '<div style="font-size:' + fontSizePx + 'px;"><strong>' + k + '.</strong> ' + PL.rich(q.options[k]) + '</div></div>').join('');
+      '<div class="cbt-key-circle cbt-key-square">' + (sel.includes(k) ? '✓' : LETTERS[pos]) + '</div>' +
+      '<div style="font-size:' + fontSizePx + 'px;"><strong>' + LETTERS[pos] + '.</strong> ' + PL.rich(q.options[k]) + '</div></div>').join('');
   } else if (q.type === 'benar_salah') {
     instr = 'Tentukan nilai <strong>Benar</strong> atau <strong>Salah</strong> untuk masing-masing dari <strong>3 pernyataan</strong> di bawah ini.';
     const cur = Array.isArray(ans) ? ans : ['', '', ''];
     body = '<table class="bs-table"><thead><tr><th style="width:48px;">No</th><th>Pernyataan</th><th class="bs-radio-cell">Benar</th><th class="bs-radio-cell">Salah</th></tr></thead><tbody>' +
-      (q.statements || []).map((st, i) =>
-        '<tr><td><strong>' + (i + 1) + '</strong></td><td style="font-size:' + fontSizePx + 'px;">' + PL.rich(st.text) + '</td>' +
+      statementOrder(q).map((i, pos) => { const st = q.statements[i]; return (
+        '<tr><td><strong>' + (pos + 1) + '</strong></td><td style="font-size:' + fontSizePx + 'px;">' + PL.rich(st.text) + '</td>' +
         '<td class="bs-radio-cell"><span class="bs-radio-label ' + (cur[i] === 'B' ? 'active-b' : '') + '" onclick="selectBS(\'' + q.id + '\',' + i + ',\'B\')">B</span></td>' +
-        '<td class="bs-radio-cell"><span class="bs-radio-label ' + (cur[i] === 'S' ? 'active-s' : '') + '" onclick="selectBS(\'' + q.id + '\',' + i + ',\'S\')">S</span></td></tr>').join('') +
+        '<td class="bs-radio-cell"><span class="bs-radio-label ' + (cur[i] === 'S' ? 'active-s' : '') + '" onclick="selectBS(\'' + q.id + '\',' + i + ',\'S\')">S</span></td></tr>'); }).join('') +
       '</tbody></table>';
   }
   const img = q.gambar ? '<img class="q-img" src="' + esc(q.gambar) + '" alt="Gambar soal" loading="lazy" referrerpolicy="no-referrer" />' : '';

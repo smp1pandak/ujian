@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261204a" />
+  <link rel="stylesheet" href="style.css?v=20261204b" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261204a"></script>
+  <script src="logic.js?v=20261204b"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -320,6 +320,9 @@
         </div>
         <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgWajibApp" /> Wajib dikerjakan lewat aplikasi Android (tidak bisa lewat browser)</label>
         <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgAcak" checked /> Acak urutan soal untuk setiap siswa</label>
+        <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgAcakOpsi" /> Acak urutan pilihan jawaban (PG &amp; PG kompleks) untuk setiap siswa</label>
+        <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="pkgAcakPern" /> Acak urutan pernyataan (soal Benar/Salah) untuk setiap siswa</label>
+        <small class="muted" style="display:block;margin:-4px 0 10px;">Jika dimatikan, urutan pilihan/pernyataan sama seperti file soal. Soal yang pilihannya memuat "semua benar", "A dan B benar", dan sejenisnya otomatis tidak diacak pilihannya.</small>
         <label class="check-row"><input type="checkbox" id="pkgActive" /> Aktifkan paket (langsung terlihat di dashboard siswa)</label>
       </div>
       <div class="modal-footer">
@@ -558,8 +561,8 @@ import {
   configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
   serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
   createOrRecoverAccount, changeOtherPassword, changeOwnPassword, currentEmail, closeSecondary, renameAccount, deleteAccount
-} from './fb.js?v=20261204a';
-import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261204a';
+} from './fb.js?v=20261204b';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261204b';
 
 const PL = window.PL;
 window.PL = PL;
