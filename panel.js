@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError, NAMA_SEKOLAH, Timestamp
-} from './fb.js?v=20261205a';
+} from './fb.js?v=20261205b';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -962,15 +962,15 @@ export function createPanel(ctx) {
       '<style>@page{size:A4;margin:16mm 14mm}body{font:12.5pt/1.45 "Times New Roman",serif;color:#000;margin:0}' +
       '.bar{position:sticky;top:0;background:#1e3a8a;color:#fff;padding:8px 14px;font:14px Arial,sans-serif}.bar button{margin-left:10px;padding:6px 12px;border:0;border-radius:6px;cursor:pointer;font-weight:700}' +
       '@media print{.bar{display:none}}.wrap{padding:10px 18px}' +
-      '.kop{display:block;width:100%;margin:0 0 6px}.ttl{text-align:center;font-weight:700;font-size:13pt;line-height:1.35;margin:6px 0 8px}.kj{font:bold 10.5pt Arial,sans-serif;margin-top:4px;color:#166534}.mt{border-collapse:collapse;margin:0 0 12px 12%;font-size:12.5pt}.mt td{padding:1px 6px 1px 0;vertical-align:top}' +
-      '.idn{margin:0 0 10px;font-size:11pt}.q{display:flex;gap:8px;margin:0 0 12px;break-inside:avoid}.qn{flex:0 0 26px;font-weight:700;text-align:right}.qb{flex:1;min-width:0}' +
+      '.kop{display:block;width:100%;margin:0 0 6px}.ttl{text-align:center;font-weight:700;font-size:13pt;line-height:1.35;margin:6px 0 8px}.kj{font:bold 10.5pt Arial,sans-serif;margin-top:4px;color:#166534}.mt{border-collapse:collapse;margin:0 auto 12px;font-size:12.5pt}.mt td{padding:1px 6px 1px 0;vertical-align:top}' +
+      '.idn{margin:0 0 12px;font-size:11pt;text-align:center}.q{display:flex;gap:8px;margin:0 0 12px;break-inside:avoid}.qn{flex:0 0 26px;font-weight:700;text-align:right}.qb{flex:1;min-width:0}' +
       '.ins{font:italic 9.5pt Arial,sans-serif;color:#555;margin-bottom:2px}.qt{white-space:pre-wrap;margin-bottom:4px}img{max-width:100%;max-height:70mm;display:block;margin:4px 0}' +
       '.opts{margin-top:3px}.opt{display:flex;gap:6px;margin:1px 0}.opt.key{font-weight:700;text-decoration:underline}' +
       '.bs,.kt{border-collapse:collapse;width:100%;margin-top:4px;font-size:11.5pt}.bs th,.bs td,.kt th,.kt td{border:1px solid #000;padding:3px 6px;vertical-align:top}.bs .c{text-align:center}' +
       '.kk{margin-top:3px;font:bold 10.5pt Arial,sans-serif;color:#166534}.pb{break-before:page}.pb h3{text-align:center}</style></head><body>' +
       '<div class="bar">Pratinjau cetak. Pada jendela cetak pilih <b>Simpan sebagai PDF</b>. <button onclick="window.print()">Cetak / Simpan PDF</button></div>' +
       '<div class="wrap"><img class="kop" src="' + esc(kopSrc) + '" alt="">' +
-      '<div class="ttl">' + esc(judulNaskah) + '<br>TAHUN AJARAN ' + esc(tahunAjaran) + (withKey ? '<div class="kj">NASKAH SOAL DAN KUNCI JAWABAN</div>' : '') + '</div>' +
+      (withKey ? '<div class="kj" style="text-align:center;margin:4px 0 8px">NASKAH SOAL DAN KUNCI JAWABAN</div>' : '<div style="height:8px"></div>') +
       '<table class="mt"><tr><td>Mata Pelajaran</td><td>:</td><td>' + esc(mapelTxt) + '</td></tr>' +
       '<tr><td>Kelas</td><td>:</td><td>' + esc(kelasTxt) + '</td></tr>' +
       '<tr><td>Hari dan Tanggal</td><td>:</td><td>' + esc(hariTgl) + '</td></tr>' +
