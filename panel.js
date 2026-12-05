@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError, NAMA_SEKOLAH, Timestamp
-} from './fb.js?v=20261205b';
+} from './fb.js?v=20261205c';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -952,8 +952,7 @@ export function createPanel(ctx) {
     const tglF = (ms, wd) => new Date(ms).toLocaleDateString('id-ID', { weekday: wd ? 'long' : undefined, day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
     let hariTgl = '................................';
     if (tMulai) {
-      hariTgl = tglF(tMulai, true);
-      if (tSelesai && tglF(tSelesai, false) !== tglF(tMulai, false)) hariTgl += ' s.d. ' + tglF(tSelesai, true);
+      hariTgl = tglF(tMulai, true);   // hanya tanggal mulai
     }
     const mapelTxt = String(pkg.mapel || '').toUpperCase() + (pkg.agamaTarget ? ' (' + String(pkg.agamaTarget).toUpperCase() + ')' : '');
     const kelasTxt = PL.kelasLabel(pkg.kelasTarget);
