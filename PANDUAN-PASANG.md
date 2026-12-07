@@ -122,3 +122,8 @@ Di form paket, isi **Aktif mulai** dan **Aktif sampai** (tanggal dan jam). Paket
 
 ## Kop PDF soal
 Kop sekolah memakai gambar `kop.png` (di folder yang sama dengan index.html). Ganti berkas itu dengan gambar kop beresolusi lebih tinggi bila ada (lebar sekitar 1500 px). Teks judul ("ASESMEN SUMATIF AKHIR SEMESTER (ASAS)") ada di bagian atas `panel.js` pada konstanta `JUDUL_NASKAH` dan `SINGKATAN_NASKAH`. Semester (I/II) dan Tahun Ajaran dihitung otomatis dari tanggal mulai jadwal (Juli-Desember = semester I). Mata pelajaran, kelas, hari/tanggal, dan alokasi waktu diambil dari pengaturan paket.
+
+## Gambar pada pilihan jawaban dan pernyataan
+- Di form soal, tiap opsi (PG dan PG kompleks) punya kolom **URL gambar opsi**, dan tiap pernyataan Benar/Salah punya kolom **URL gambar pernyataan**. Teks boleh dikosongkan bila opsi hanya berisi gambar, atau diisi keduanya.
+- Import CSV/Excel: kolom opsional `GambarA_P1`, `GambarB_P2`, `GambarC_P3`, `GambarD`, `GambarE` (A-E untuk PG, P1-P3 untuk pernyataan). Import Word: baris `GAMBAR_A: https://...` (A-E) atau `GAMBAR_P1: https://...` (P1-P3). Unduh ulang template terbaru.
+- Gambar tampil di layar siswa, daftar soal, preview, dan PDF soal. Tidak ada perubahan aturan Firestore.

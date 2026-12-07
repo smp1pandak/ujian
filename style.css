@@ -466,3 +466,6 @@ tr:hover td { background: #fafcff; }
 .profile-chip .avatar { flex:0 0 34px; height:34px; border-radius:50%; background:#2563eb; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; }
 .profile-chip .who { min-width:0; }
 .profile-chip .who strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.opt-img { display:block; max-width:100%; max-height:200px; margin-top:6px; border-radius:6px; border:1px solid #e2e8f0; background:#fff; }
+.cbt-option .opt-img { max-height:180px; }

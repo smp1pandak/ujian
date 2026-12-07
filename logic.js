@@ -142,6 +142,11 @@
   //  pg:          {id,type,text,gambar?,options:{A..D},answer:'C'}
   //  pg_kompleks: {id,type,text,gambar?,options:{A..E},answers:['A','C']}
   //  benar_salah: {id,type,text,gambar?,statements:[{text,answer:'B'|'S'} x3]}
+  function cleanOptImages(m) {
+    var out = {}, any = false;
+    ['A', 'B', 'C', 'D', 'E'].forEach(function (k) { var u = m && safeUrl(m[k]); if (u) { out[k] = u; any = true; } });
+    return any ? out : null;
+  }
   function splitQuestions(qs) {
     var items = [], kunci = {};
     (qs || []).forEach(function (q) {
@@ -152,13 +157,15 @@
       if (q.type === 'pg') {
         it.options = { A: q.options.A || '', B: q.options.B || '', C: q.options.C || '', D: q.options.D || '' };
         kunci[q.id] = q.answer || 'A';
+        var oi = cleanOptImages(q.optionImages); if (oi) it.optionImages = oi;
       } else if (q.type === 'pg_kompleks') {
         it.options = {};
-        ['A', 'B', 'C', 'D', 'E'].forEach(function (k) { if (q.options && q.options[k]) it.options[k] = q.options[k]; });
+        ['A', 'B', 'C', 'D', 'E'].forEach(function (k) { if (q.options && (q.options[k] || (q.optionImages && q.optionImages[k]))) it.options[k] = q.options[k] || ''; });
         kunci[q.id] = (q.answers || []).slice().sort();
+        var oi2 = cleanOptImages(q.optionImages); if (oi2) it.optionImages = oi2;
       } else if (q.type === 'benar_salah') {
         var st = q.statements || [];
-        it.statements = [0, 1, 2].map(function (i) { return { text: (st[i] && st[i].text) || '' }; });
+        it.statements = [0, 1, 2].map(function (i) { var o = { text: (st[i] && st[i].text) || '' }; var gi = safeUrl(st[i] && st[i].gambar); if (gi) o.gambar = gi; return o; });
         kunci[q.id] = [0, 1, 2].map(function (i) { return (st[i] && st[i].answer) === 'S' ? 'S' : 'B'; });
       } else {
         return;
@@ -178,12 +185,14 @@
       if (it.type === 'pg') {
         q.options = it.options || {};
         q.answer = typeof k === 'string' ? k : 'A';
+        if (it.optionImages) q.optionImages = it.optionImages;
       } else if (it.type === 'pg_kompleks') {
         q.options = it.options || {};
         q.answers = Array.isArray(k) ? k.slice() : [];
+        if (it.optionImages) q.optionImages = it.optionImages;
       } else if (it.type === 'benar_salah') {
         q.statements = (it.statements || []).map(function (s, i) {
-          return { text: s.text || '', answer: Array.isArray(k) && k[i] === 'S' ? 'S' : 'B' };
+          var o = { text: s.text || '', answer: Array.isArray(k) && k[i] === 'S' ? 'S' : 'B' }; if (s.gambar) o.gambar = s.gambar; return o;
         });
       }
       return q;
@@ -438,6 +447,7 @@
     var iE = idx(['OPSI_E', 'E']);
     var iK = idx(['KUNCI', 'JAWABAN', 'ANSWER', 'KEY']);
     var iG = idx(['GAMBAR', 'URL_GAMBAR', 'IMAGE']);
+    var iGO = ['A', 'B', 'C', 'D', 'E'].map(function (k, n) { return idx(['GAMBAR_' + k, 'GAMBAR_OPSI_' + k, 'GAMBAR' + k + 'P' + (n + 1), 'GAMBAR_' + k + '_P' + (n + 1)]); });
     function cell(cols, i, def) { return String((i >= 0 ? cols[i] : cols[def]) === undefined ? '' : (i >= 0 ? cols[i] : cols[def])).trim(); }
 
     var out = [];
@@ -450,19 +460,23 @@
       var vA = cell(cols, iA, 2), vB = cell(cols, iB, 3), vC = cell(cols, iC, 4),
           vD = cell(cols, iD, 5), vE = cell(cols, iE, 6), key = cell(cols, iK, 7).toUpperCase();
       var gambar = iG >= 0 ? safeUrl(cols[iG]) : '';
+      var gOpt = iGO.map(function (i) { return i >= 0 ? safeUrl(cols[i]) : ''; });
       var q;
       if (type === 'pg') {
         q = { id: uid('q'), type: 'pg', text: text, options: { A: vA, B: vB, C: vC, D: vD },
               answer: key.replace(/[^A-D]/g, '').charAt(0) || 'A' };
+        setOptImages(q, gOpt);
       } else if (type === 'pg_kompleks') {
-        var opts = { A: vA, B: vB, C: vC, D: vD }; if (vE) opts.E = vE;
+        var opts = { A: vA, B: vB, C: vC, D: vD }; if (vE || gOpt[4]) opts.E = vE;
         var ks = key.split(/[,;|\s]+/).filter(function (x) { return opts[x]; });
         q = { id: uid('q'), type: 'pg_kompleks', text: text, options: opts,
               answers: Array.from(new Set(ks)).sort() };
+        setOptImages(q, gOpt);
       } else {
         var p = bsKeys(key);
         q = { id: uid('q'), type: 'benar_salah', text: text, statements: [
           { text: vA, answer: p[0] || 'B' }, { text: vB, answer: p[1] || 'S' }, { text: vC, answer: p[2] || 'B' }] };
+        [0, 1, 2].forEach(function (n) { if (gOpt[n]) q.statements[n].gambar = gOpt[n]; });
       }
       if (gambar) q.gambar = gambar;
       var t2 = iT2 >= 0 ? cell(cols, iT2, -1) : '';
@@ -470,6 +484,12 @@
       out.push(q);
     }
     return out;
+  }
+
+  function setOptImages(q, arr) {
+    var m = {}, any = false;
+    ['A', 'B', 'C', 'D', 'E'].forEach(function (k, n) { if (arr[n]) { m[k] = arr[n]; any = true; } });
+    if (any) q.optionImages = m;
   }
 
   function parseWordPlainText(rawText) {
@@ -497,7 +517,12 @@
           { text: cur.statements[1] || '', answer: k[1] || 'S' },
           { text: cur.statements[2] || '', answer: k[2] || 'B' }] };
       }
-      if (q) { if (cur.gambar) q.gambar = cur.gambar; out.push(q); }
+      if (q) {
+        if (cur.gambar) q.gambar = cur.gambar;
+        if (cur.optImg && q.options) { var oi = cleanOptImages(cur.optImg); if (oi) q.optionImages = oi; }
+        if (cur.stImg && q.statements) Object.keys(cur.stImg).forEach(function (n) { if (cur.stImg[n] && q.statements[n]) q.statements[n].gambar = cur.stImg[n]; });
+        out.push(q);
+      }
       cur = null;
     }
 
@@ -507,6 +532,13 @@
       if (!cur) return;
       var km = line.match(/^KUNCI\s*[:=]\s*(.+)$/i);
       if (km) { cur.key = km[1].trim().toUpperCase(); return; }
+      var gom = line.match(/^GAMBAR[\s_]*(?:OPSI[\s_]*)?(?:([A-E])|P?([1-3]))\s*[:=]\s*(\S+)$/i);
+      if (gom) {
+        var gu = safeUrl(gom[3]);
+        if (gom[1]) { cur.optImg = cur.optImg || {}; cur.optImg[gom[1].toUpperCase()] = gu; }
+        else { cur.stImg = cur.stImg || {}; cur.stImg[parseInt(gom[2], 10) - 1] = gu; }
+        return;
+      }
       var gm = line.match(/^GAMBAR\s*[:=]\s*(\S+)$/i);
       if (gm) { cur.gambar = safeUrl(gm[1]); return; }
       if (cur.type === 'pg' || cur.type === 'pg_kompleks') {
@@ -525,17 +557,18 @@
   }
 
   // daftar peringatan untuk satu soal bentuk "gabungan" (kosong = layak)
+  function hasOpt(q, k) { return !!((q.options && String(q.options[k] || '').trim()) || (q.optionImages && q.optionImages[k])); }
   function validateQuestion(q) {
     var w = [];
     if (!q.text || !String(q.text).trim()) w.push('teks soal kosong');
     if (q.type === 'pg') {
-      ['A', 'B', 'C', 'D'].forEach(function (k) { if (!q.options || !String(q.options[k] || '').trim()) w.push('opsi ' + k + ' kosong'); });
-      if (!q.answer || !q.options || !q.options[q.answer]) w.push('kunci tidak cocok dengan opsi');
+      ['A', 'B', 'C', 'D'].forEach(function (k) { if (!hasOpt(q, k)) w.push('opsi ' + k + ' kosong'); });
+      if (!q.answer || !hasOpt(q, q.answer)) w.push('kunci tidak cocok dengan opsi');
     } else if (q.type === 'pg_kompleks') {
       if (!q.answers || q.answers.length < 2) w.push('PG kompleks perlu minimal 2 kunci');
-      ['A', 'B', 'C', 'D'].forEach(function (k) { if (!q.options || !String(q.options[k] || '').trim()) w.push('opsi ' + k + ' kosong'); });
+      ['A', 'B', 'C', 'D'].forEach(function (k) { if (!hasOpt(q, k)) w.push('opsi ' + k + ' kosong'); });
     } else if (q.type === 'benar_salah') {
-      if (!q.statements || q.statements.length !== 3 || q.statements.some(function (s) { return !s.text; })) w.push('3 pernyataan harus terisi');
+      if (!q.statements || q.statements.length !== 3 || q.statements.some(function (s) { return !s.text && !s.gambar; })) w.push('3 pernyataan harus terisi');
     }
     return w;
   }
@@ -586,12 +619,13 @@
   // ---------- templat ----------
   function templateSoalRows() {
     return [
-      ['Tipe', 'Soal', 'Gambar', 'Soal2', 'OpsiA_P1', 'OpsiB_P2', 'OpsiC_P3', 'OpsiD', 'OpsiE', 'Kunci'],
-      ['PG', 'Organ pernapasan tempat pertukaran oksigen dan karbon dioksida adalah ...', '', '', 'Alveolus', 'Trakea', 'Bronkus', 'Laring', '', 'A'],
-      ['PG', 'Perhatikan gambar berikut!', 'https://drive.google.com/file/d/ID_FILE/view', 'Luas persegi tersebut adalah ...', '16 cm^{2}', '8 cm^{2}', '4 cm^{2}', '12 cm^{2}', '', 'A'],
-      ['PG', 'Hasil dari \\frac{1}{2} + \\frac{1}{4} adalah ...', '', '', '\\frac{3}{4}', '\\frac{2}{6}', '\\frac{1}{8}', '\\frac{2}{4}', '', 'A'],
-      ['MCMA', 'Pilihlah bilangan prima berikut! (jawaban lebih dari satu)', '', '', '2', '9', '11', '15', '', 'A|C'],
-      ['PERNYATAAN', 'Tentukan kebenaran pernyataan berikut:', '', '', '\\sqrt{16} = 4', '2^{3} = 6', '\\frac{1}{2} = 0,5', '', '', 'Benar|Salah|Benar']
+      ['Tipe', 'Soal', 'Gambar', 'Soal2', 'OpsiA_P1', 'OpsiB_P2', 'OpsiC_P3', 'OpsiD', 'OpsiE', 'Kunci', 'GambarA_P1', 'GambarB_P2', 'GambarC_P3', 'GambarD', 'GambarE'],
+      ['PG', 'Organ pernapasan tempat pertukaran oksigen dan karbon dioksida adalah ...', '', '', 'Alveolus', 'Trakea', 'Bronkus', 'Laring', '', 'A', '', '', '', '', ''],
+      ['PG', 'Perhatikan gambar berikut!', 'https://drive.google.com/file/d/ID_FILE/view', 'Luas persegi tersebut adalah ...', '16 cm^{2}', '8 cm^{2}', '4 cm^{2}', '12 cm^{2}', '', 'A', '', '', '', '', ''],
+      ['PG', 'Hasil dari \\frac{1}{2} + \\frac{1}{4} adalah ...', '', '', '\\frac{3}{4}', '\\frac{2}{6}', '\\frac{1}{8}', '\\frac{2}{4}', '', 'A', '', '', '', '', ''],
+      ['MCMA', 'Pilihlah bilangan prima berikut! (jawaban lebih dari satu)', '', '', '2', '9', '11', '15', '', 'A|C', '', '', '', '', ''],
+      ['PERNYATAAN', 'Tentukan kebenaran pernyataan berikut:', '', '', '\\sqrt{16} = 4', '2^{3} = 6', '\\frac{1}{2} = 0,5', '', '', 'Benar|Salah|Benar', '', '', '', '', ''],
+      ['PG', 'Manakah bangun datar berikut yang memiliki 4 sisi sama panjang?', '', '', '', '', '', '', '', 'B', 'https://alamat-gambar-opsi-A', 'https://alamat-gambar-opsi-B', 'https://alamat-gambar-opsi-C', 'https://alamat-gambar-opsi-D', '']
     ];
   }
   function templateWordHTML() {
@@ -602,7 +636,7 @@
       '<p>[BENAR_SALAH]</p><p>Perhatikan 3 pernyataan tentang tata surya berikut. Tentukan Benar (B) atau Salah (S)!</p>' +
       '<p>1. Merkurius adalah planet terdekat dengan Matahari.</p><p>2. Bulan memancarkan cahaya sendiri seperti bintang.</p>' +
       '<p>3. Bumi berevolusi mengelilingi Matahari dalam waktu sekitar 365 hari.</p><p>KUNCI: B,S,B</p>' +
-      '<p><br></p><p>Catatan: untuk menambahkan gambar, tulis satu baris "GAMBAR: https://alamat-gambar" setelah teks soal.</p>' +
+      '<p><br></p><p>Catatan: untuk menambahkan gambar, tulis satu baris "GAMBAR: https://alamat-gambar" setelah teks soal. Gambar pada pilihan: "GAMBAR_A: https://..." (A-E), pada pernyataan: "GAMBAR_P1: https://..." (P1-P3).</p>' +
       '</body></html>';
   }
   function templateSiswaRows() {

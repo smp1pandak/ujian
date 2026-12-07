@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError, NAMA_SEKOLAH, Timestamp
-} from './fb.js?v=20261205c';
+} from './fb.js?v=20261207a';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -493,25 +493,27 @@ export function createPanel(ctx) {
     $('mathErr').textContent = errs.length ? 'Rumus perlu diperbaiki: ' + errs.join('  |  ') : '';
   }
 
+  function optImg(u) { return u ? '<img class="opt-img" src="' + esc(u) + '" alt="Gambar pilihan" loading="lazy" referrerpolicy="no-referrer" />' : ''; }
   function bodyHTML(q, showKey) {
+    const OI = q.optionImages || {};
     const img = (q.gambar ? '<img class="q-img" src="' + esc(q.gambar) + '" alt="Gambar soal" loading="lazy" referrerpolicy="no-referrer" />' : '') +
       (q.text2 ? '<div style="white-space:pre-wrap;margin:6px 0;">' + PL.rich(q.text2) + '</div>' : '');
     if (q.type === 'pg') {
       return img + '<ul class="q-opt-list">' + ['A', 'B', 'C', 'D'].map((k) =>
-        '<li class="q-opt ' + (showKey && q.answer === k ? 'correct' : '') + '"><strong>' + k + '.</strong> <span>' + PL.rich((q.options || {})[k] || '') + '</span>' +
+        '<li class="q-opt ' + (showKey && q.answer === k ? 'correct' : '') + '"><strong>' + k + '.</strong> <span>' + PL.rich((q.options || {})[k] || '') + optImg(OI[k]) + '</span>' +
         (showKey && q.answer === k ? '<span class="badge badge-green" style="margin-left:auto">Kunci</span>' : '') + '</li>').join('') + '</ul>';
     }
     if (q.type === 'pg_kompleks') {
-      return img + '<ul class="q-opt-list">' + Object.keys(q.options || {}).filter((k) => q.options[k]).map((k) => {
+      return img + '<ul class="q-opt-list">' + Object.keys(q.options || {}).filter((k) => q.options[k] || OI[k]).map((k) => {
         const isKey = (q.answers || []).includes(k);
-        return '<li class="q-opt ' + (showKey && isKey ? 'correct' : '') + '"><span>' + (showKey && isKey ? '☑️' : '⬜') + '</span> <strong>' + k + '.</strong> <span>' + PL.rich(q.options[k]) + '</span>' +
+        return '<li class="q-opt ' + (showKey && isKey ? 'correct' : '') + '"><span>' + (showKey && isKey ? '☑️' : '⬜') + '</span> <strong>' + k + '.</strong> <span>' + PL.rich(q.options[k] || '') + optImg(OI[k]) + '</span>' +
           (showKey && isKey ? '<span class="badge badge-green" style="margin-left:auto">Benar</span>' : '') + '</li>';
       }).join('') + '</ul>';
     }
     if (q.type === 'benar_salah') {
       return img + '<table style="margin-top:8px;"><thead><tr><th style="width:45px;">No</th><th>Pernyataan</th>' +
         (showKey ? '<th style="width:120px;">Kunci</th>' : '<th style="width:80px;text-align:center;">Benar</th><th style="width:80px;text-align:center;">Salah</th>') +
-        '</tr></thead><tbody>' + (q.statements || []).map((st, i) => '<tr><td>' + (i + 1) + '</td><td>' + PL.rich(st.text) + '</td>' +
+        '</tr></thead><tbody>' + (q.statements || []).map((st, i) => '<tr><td>' + (i + 1) + '</td><td>' + PL.rich(st.text || '') + optImg(st.gambar) + '</td>' +
           (showKey ? '<td><span class="badge ' + (st.answer === 'B' ? 'badge-green' : 'badge-red') + '">' + (st.answer === 'B' ? 'Benar' : 'Salah') + '</span></td>'
                    : '<td style="text-align:center;"><input type="radio" disabled /></td><td style="text-align:center;"><input type="radio" disabled /></td>') +
           '</tr>').join('') + '</tbody></table>';
@@ -565,26 +567,44 @@ export function createPanel(ctx) {
     if (type === 'pg') {
       const opts = (existing && existing.options) || {};
       const ans = (existing && existing.answer) || 'A';
-      wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Pilihan Ganda ABCD: pilih 1 kunci jawaban benar.</div>' +
-        ['A', 'B', 'C', 'D'].map((k) => '<div class="form-group" style="display:flex;gap:10px;align-items:center;">' +
+      const oi = (existing && existing.optionImages) || {};
+      wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Pilihan Ganda ABCD: pilih 1 kunci jawaban benar. Setiap opsi boleh berisi teks, gambar, atau keduanya.</div>' +
+        ['A', 'B', 'C', 'D'].map((k) => '<div class="form-group" style="margin-bottom:12px;"><div style="display:flex;gap:10px;align-items:center;">' +
           '<label style="margin:0;width:85px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="radio" name="pgKey" value="' + k + '" ' + (ans === k ? 'checked' : '') + ' /> Opsi ' + k + '</label>' +
-          '<input type="text" id="opt_' + k + '" class="form-control" value="' + esc(opts[k] || '') + '" placeholder="Isi jawaban opsi ' + k + '" required /></div>').join('');
+          '<input type="text" id="opt_' + k + '" class="form-control" value="' + esc(opts[k] || '') + '" placeholder="Isi jawaban opsi ' + k + '" /></div>' +
+          '<input type="text" id="optimg_' + k + '" class="form-control" style="margin:6px 0 0 95px;width:calc(100% - 95px);font-size:12.5px;" value="' + esc(oi[k] || '') + '" placeholder="URL gambar opsi ' + k + ' (opsional, https://...)" /></div>').join('');
     } else if (type === 'pg_kompleks') {
       const opts = (existing && existing.options) || {};
       const ans = (existing && existing.answers) || ['A', 'B'];
-      wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Pilihan Ganda Kompleks: centang lebih dari 1 opsi yang benar (Opsi E opsional).</div>' +
-        ['A', 'B', 'C', 'D', 'E'].map((k) => '<div class="form-group" style="display:flex;gap:10px;align-items:center;">' +
+      const oi = (existing && existing.optionImages) || {};
+      wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Pilihan Ganda Kompleks: centang lebih dari 1 opsi yang benar (Opsi E opsional). Setiap opsi boleh berisi teks, gambar, atau keduanya.</div>' +
+        ['A', 'B', 'C', 'D', 'E'].map((k) => '<div class="form-group" style="margin-bottom:12px;"><div style="display:flex;gap:10px;align-items:center;">' +
           '<label style="margin:0;width:90px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="pgkKey" value="' + k + '" ' + (ans.includes(k) ? 'checked' : '') + ' /> Opsi ' + k + '</label>' +
-          '<input type="text" id="opt_' + k + '" class="form-control" value="' + esc(opts[k] || '') + '" placeholder="Isi pilihan ' + k + (k === 'E' ? ' (opsional)' : '') + '" ' + (k !== 'E' ? 'required' : '') + ' /></div>').join('');
+          '<input type="text" id="opt_' + k + '" class="form-control" value="' + esc(opts[k] || '') + '" placeholder="Isi pilihan ' + k + (k === 'E' ? ' (opsional)' : '') + '" /></div>' +
+          '<input type="text" id="optimg_' + k + '" class="form-control" style="margin:6px 0 0 100px;width:calc(100% - 100px);font-size:12.5px;" value="' + esc(oi[k] || '') + '" placeholder="URL gambar opsi ' + k + ' (opsional, https://...)" /></div>').join('');
     } else {
       const st = (existing && existing.statements) || [{ text: '', answer: 'B' }, { text: '', answer: 'S' }, { text: '', answer: 'B' }];
       wrap.innerHTML = '<div class="alert alert-info" style="margin-bottom:12px;">Benar / Salah: masukkan 3 pernyataan dan kunci jawabannya.</div>' +
         [0, 1, 2].map((i) => '<div class="card" style="padding:12px;margin-bottom:10px;background:#f8fafc;"><div class="form-group" style="margin-bottom:8px;"><label>Pernyataan ' + (i + 1) + '</label>' +
-          '<input type="text" id="st_text_' + i + '" class="form-control" value="' + esc((st[i] && st[i].text) || '') + '" required /></div>' +
+          '<input type="text" id="st_text_' + i + '" class="form-control" value="' + esc((st[i] && st[i].text) || '') + '" placeholder="Teks pernyataan (boleh kosong bila memakai gambar)" />' +
+          '<input type="text" id="st_img_' + i + '" class="form-control" style="margin-top:6px;font-size:12.5px;" value="' + esc((st[i] && st[i].gambar) || '') + '" placeholder="URL gambar pernyataan ' + (i + 1) + ' (opsional, https://...)" /></div>' +
           '<div style="display:flex;gap:18px;font-size:13.5px;">' +
           '<label style="cursor:pointer;"><input type="radio" name="st_ans_' + i + '" value="B" ' + ((st[i] ? st[i].answer : 'B') === 'B' ? 'checked' : '') + ' /> Benar</label>' +
           '<label style="cursor:pointer;"><input type="radio" name="st_ans_' + i + '" value="S" ' + ((st[i] && st[i].answer === 'S') ? 'checked' : '') + ' /> Salah</label></div></div>').join('');
     }
+  }
+
+  // membaca isian URL gambar opsi; false = ada URL tidak valid (sudah diberi peringatan)
+  function readOptImages(keys) {
+    const m = {};
+    for (const k of keys) {
+      const el = $('optimg_' + k); const v = el ? el.value.trim() : '';
+      if (!v) continue;
+      const u = PL.safeUrl(v);
+      if (!u) { alert('URL gambar opsi ' + k + ' harus diawali http:// atau https://'); return false; }
+      m[k] = u;
+    }
+    return Object.keys(m).length ? m : null;
   }
 
   async function saveQuestion(e) {
@@ -603,18 +623,33 @@ export function createPanel(ctx) {
       const k = document.querySelector('input[name="pgKey"]:checked');
       nq.options = { A: $('opt_A').value.trim(), B: $('opt_B').value.trim(), C: $('opt_C').value.trim(), D: $('opt_D').value.trim() };
       nq.answer = k ? k.value : 'A';
+      const oi = readOptImages(['A', 'B', 'C', 'D']); if (oi === false) return;
+      if (oi) nq.optionImages = oi;
+      const miss = ['A', 'B', 'C', 'D'].filter((x) => !nq.options[x] && !(oi && oi[x]));
+      if (miss.length) { alert('Opsi ' + miss.join(', ') + ' belum diisi (isi teks atau URL gambar).'); return; }
     } else if (type === 'pg_kompleks') {
       const o = { A: $('opt_A').value.trim(), B: $('opt_B').value.trim(), C: $('opt_C').value.trim(), D: $('opt_D').value.trim() };
       const oe = $('opt_E').value.trim();
       if (oe) o.E = oe;
-      const chk = Array.from(document.querySelectorAll('input[name="pgkKey"]:checked')).map((c) => c.value).filter((k) => o[k]);
+      else if ($('optimg_E').value.trim()) o.E = '';
+      const oi = readOptImages(['A', 'B', 'C', 'D', 'E']); if (oi === false) return;
+      if (oi) nq.optionImages = oi;
+      const missK = ['A', 'B', 'C', 'D'].filter((x) => !o[x] && !(oi && oi[x]));
+      if (missK.length) { alert('Opsi ' + missK.join(', ') + ' belum diisi (isi teks atau URL gambar).'); return; }
+      const chk = Array.from(document.querySelectorAll('input[name="pgkKey"]:checked')).map((c) => c.value).filter((k) => o[k] || (oi && oi[k]));
       if (chk.length < 2) { alert('Pilihan Ganda Kompleks wajib memiliki minimal 2 jawaban benar!'); return; }
       nq.options = o; nq.answers = chk.sort();
     } else {
-      nq.statements = [0, 1, 2].map((i) => ({
-        text: $('st_text_' + i).value.trim(),
-        answer: (document.querySelector('input[name="st_ans_' + i + '"]:checked') || { value: 'B' }).value
-      }));
+      nq.statements = [];
+      for (let i = 0; i < 3; i++) {
+        const gi = $('st_img_' + i).value.trim();
+        if (gi && !PL.safeUrl(gi)) { alert('URL gambar pernyataan ' + (i + 1) + ' harus diawali http:// atau https://'); return; }
+        const tx = $('st_text_' + i).value.trim();
+        if (!tx && !gi) { alert('Pernyataan ' + (i + 1) + ' belum diisi (isi teks atau URL gambar).'); return; }
+        const st = { text: tx, answer: (document.querySelector('input[name="st_ans_' + i + '"]:checked') || { value: 'B' }).value };
+        if (gi) st.gambar = PL.safeUrl(gi);
+        nq.statements.push(st);
+      }
     }
     const before = qs.slice();
     if (qId) { const i = qs.findIndex((x) => x.id === qId); if (i !== -1) qs[i] = nq; } else qs.push(nq);
@@ -910,22 +945,23 @@ export function createPanel(ctx) {
     if (!qs.length) { w.close(); alert('Belum ada soal dalam paket ini.'); return; }
     let kopSrc = new URL('kop.png', location.href).href;
     try { const r = await fetch(kopSrc); if (r.ok) kopSrc = URL.createObjectURL(await r.blob()); } catch (e) { /* pakai alamat biasa */ }
-    const L = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const pdfImg = (u) => (u ? '<img class="oi" src="' + esc(u) + '" referrerpolicy="no-referrer" />' : '');
     const body = qs.map((q, i) => {
       let opts = '', key = '';
+      const OI = q.optionImages || {};
       if (q.type === 'pg') {
-        opts = '<div class="opts">' + ['A', 'B', 'C', 'D'].filter((k) => (q.options || {})[k]).map((k) =>
-          '<div class="opt' + (withKey && q.answer === k ? ' key' : '') + '"><b>' + k + '.</b> <span>' + PL.rich(q.options[k]) + '</span></div>').join('') + '</div>';
+        opts = '<div class="opts">' + ['A', 'B', 'C', 'D'].filter((k) => (q.options || {})[k] || OI[k]).map((k) =>
+          '<div class="opt' + (withKey && q.answer === k ? ' key' : '') + '"><b>' + k + '.</b> <span>' + PL.rich(q.options[k] || '') + pdfImg(OI[k]) + '</span></div>').join('') + '</div>';
         key = q.answer || '-';
       } else if (q.type === 'pg_kompleks') {
-        opts = '<div class="opts">' + Object.keys(q.options || {}).filter((k) => q.options[k]).map((k) => {
+        opts = '<div class="opts">' + Object.keys(q.options || {}).filter((k) => q.options[k] || OI[k]).map((k) => {
           const isKey = (q.answers || []).includes(k);
-          return '<div class="opt' + (withKey && isKey ? ' key' : '') + '"><b>' + (withKey && isKey ? '☑' : '☐') + ' ' + k + '.</b> <span>' + PL.rich(q.options[k]) + '</span></div>';
+          return '<div class="opt' + (withKey && isKey ? ' key' : '') + '"><b>' + (withKey && isKey ? '☑' : '☐') + ' ' + k + '.</b> <span>' + PL.rich(q.options[k] || '') + pdfImg(OI[k]) + '</span></div>';
         }).join('') + '</div>';
         key = (q.answers || []).slice().sort().join(', ') || '-';
       } else if (q.type === 'benar_salah') {
         opts = '<table class="bs"><thead><tr><th style="width:30px">No</th><th>Pernyataan</th>' + (withKey ? '<th style="width:70px">Kunci</th>' : '<th style="width:55px">Benar</th><th style="width:55px">Salah</th>') + '</tr></thead><tbody>' +
-          (q.statements || []).map((st, j) => '<tr><td>' + (j + 1) + '</td><td>' + PL.rich(st.text) + '</td>' +
+          (q.statements || []).map((st, j) => '<tr><td>' + (j + 1) + '</td><td>' + PL.rich(st.text || '') + pdfImg(st.gambar) + '</td>' +
             (withKey ? '<td class="c"><b>' + (st.answer === 'B' ? 'Benar' : 'Salah') + '</b></td>' : '<td class="c">☐</td><td class="c">☐</td>') + '</tr>').join('') + '</tbody></table>';
         key = (q.statements || []).map((st, j) => (j + 1) + ':' + (st.answer === 'B' ? 'B' : 'S')).join(' ');
       }
@@ -963,7 +999,7 @@ export function createPanel(ctx) {
       '@media print{.bar{display:none}}.wrap{padding:10px 18px}' +
       '.kop{display:block;width:100%;margin:0 0 6px}.ttl{text-align:center;font-weight:700;font-size:13pt;line-height:1.35;margin:6px 0 8px}.kj{font:bold 10.5pt Arial,sans-serif;margin-top:4px;color:#166534}.mt{border-collapse:collapse;margin:0 auto 12px;font-size:12.5pt}.mt td{padding:1px 6px 1px 0;vertical-align:top}' +
       '.idn{margin:0 0 12px;font-size:11pt;text-align:center}.q{display:flex;gap:8px;margin:0 0 12px;break-inside:avoid}.qn{flex:0 0 26px;font-weight:700;text-align:right}.qb{flex:1;min-width:0}' +
-      '.ins{font:italic 9.5pt Arial,sans-serif;color:#555;margin-bottom:2px}.qt{white-space:pre-wrap;margin-bottom:4px}img{max-width:100%;max-height:70mm;display:block;margin:4px 0}' +
+      '.ins{font:italic 9.5pt Arial,sans-serif;color:#555;margin-bottom:2px}.qt{white-space:pre-wrap;margin-bottom:4px}img{max-width:100%;max-height:70mm;display:block;margin:4px 0}img.oi{max-height:38mm;margin:3px 0}' +
       '.opts{margin-top:3px}.opt{display:flex;gap:6px;margin:1px 0}.opt.key{font-weight:700;text-decoration:underline}' +
       '.bs,.kt{border-collapse:collapse;width:100%;margin-top:4px;font-size:11.5pt}.bs th,.bs td,.kt th,.kt td{border:1px solid #000;padding:3px 6px;vertical-align:top}.bs .c{text-align:center}' +
       '.kk{margin-top:3px;font:bold 10.5pt Arial,sans-serif;color:#166534}.pb{break-before:page}.pb h3{text-align:center}</style></head><body>' +
