@@ -127,3 +127,12 @@ Kop sekolah memakai gambar `kop.png` (di folder yang sama dengan index.html). Ga
 - Di form soal, tiap opsi (PG dan PG kompleks) punya kolom **URL gambar opsi**, dan tiap pernyataan Benar/Salah punya kolom **URL gambar pernyataan**. Teks boleh dikosongkan bila opsi hanya berisi gambar, atau diisi keduanya.
 - Import CSV/Excel: kolom opsional `GambarA_P1`, `GambarB_P2`, `GambarC_P3`, `GambarD`, `GambarE` (A-E untuk PG, P1-P3 untuk pernyataan). Import Word: baris `GAMBAR_A: https://...` (A-E) atau `GAMBAR_P1: https://...` (P1-P3). Unduh ulang template terbaru.
 - Gambar tampil di layar siswa, daftar soal, preview, dan PDF soal. Tidak ada perubahan aturan Firestore.
+
+## Generate password dan cetak kartu login (admin)
+- Menu Peserta & Guru: centang peserta/guru di kolom paling kiri (kotak di judul kolom memilih semua hasil pencarian, mis. cari "7A" lalu centang semua).
+- **🎲 Generate Password**: membuat password acak baru untuk yang dicentang (6 karakter siswa, 8 karakter guru, tanpa huruf/angka yang mirip). Cocok dilakukan per kelas. Password lama tidak berlaku lagi. Pada form tambah/edit ada tombol **🎲 Acak** untuk satu akun.
+- **🪪 Cetak Kartu Login**: kartu 5,5 x 8,5 cm, 9 kartu per lembar A4 (kop logo + SMP Negeri 1 Pandak, "KARTU LOGIN", lalu nama, kelas/mapel, username, password). Jika tidak ada yang dicentang, yang dicetak adalah semua hasil pencarian. Pada jendela cetak atur Skala 100% dan matikan "Header dan footer".
+- Password hanya bisa ditampilkan/dicetak untuk akun yang password awalnya tersimpan di data pengguna.
+
+## Filter kelas dan hapus massal
+Di tab peserta ada pilihan **kelas** di sebelah kolom pencarian. Pilih kelas lalu centang kotak di judul kolom untuk memilih seluruh siswa kelas itu. **🗑️ Hapus Terpilih** menghapus semua yang dicentang (harus mengetik HAPUS untuk konfirmasi). Data hasil ujian yang sudah ada tidak ikut terhapus; gunakan Reset pada menu Hasil bila perlu.

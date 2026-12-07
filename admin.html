@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261207a" />
+  <link rel="stylesheet" href="style.css?v=20261207d" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261207a"></script>
+  <script src="logic.js?v=20261207d"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -153,17 +153,21 @@
           <div class="card-header">
             <h3>Manajemen Peserta Ujian</h3>
             <div class="btn-group">
-              <input type="text" id="searchStudent" class="form-control" placeholder="Cari nama / kelas / agama / username..." style="width:240px;" oninput="renderUsers()" />
+              <select id="filterKelas" class="form-control" style="width:130px;" onchange="renderUsers()" title="Tampilkan satu kelas saja"><option value="">Semua kelas</option></select>
+              <input type="text" id="searchStudent" class="form-control" placeholder="Cari nama / agama / username..." style="width:200px;" oninput="renderUsers()" />
               <button class="btn btn-success btn-sm" onclick="openImportUsers('siswa')">📥 Import Siswa (Excel/CSV)</button>
               <button class="btn btn-secondary btn-sm" onclick="document.getElementById('agamaFile').click()" title="Untuk siswa yang sudah terdaftar: isi/ubah agama lewat file berisi USERNAME (atau NISN) dan AGAMA">🕊️ Isi Agama Massal</button>
               <input type="file" id="agamaFile" accept=".xlsx,.xls,.csv" class="hidden" onchange="bulkAgama(this)" />
+              <button class="btn btn-secondary btn-sm" onclick="bulkGenPass('siswa')" title="Buat password acak baru untuk peserta yang dicentang">🎲 Generate Password</button>
+              <button class="btn btn-secondary btn-sm" onclick="printCards('siswa')" title="Cetak kartu login 5,5 x 8,5 cm untuk peserta yang dicentang (atau semua hasil pencarian)">🪪 Cetak Kartu Login</button>
+              <button class="btn btn-danger btn-sm" onclick="bulkDelete('siswa')" title="Hapus semua peserta yang dicentang">🗑️ Hapus Terpilih</button>
               <button class="btn btn-secondary btn-sm" onclick="downloadAccounts('siswa')">⬇️ Daftar Akun (CSV)</button>
               <button class="btn btn-primary btn-sm" onclick="openUserModal('siswa')">+ Tambah Peserta</button>
             </div>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>No</th><th>Nama Peserta</th><th>NISN / ID</th><th>Kelas</th><th>Agama</th><th>Username</th><th>Password Awal</th><th>Aksi</th></tr></thead>
+              <thead><tr><th style="width:34px;"><input type="checkbox" id="selAll_siswa" onchange="selectAllUsers('siswa',this.checked)" title="Pilih semua hasil pencarian" /></th><th>No</th><th>Nama Peserta</th><th>NISN / ID</th><th>Kelas</th><th>Agama</th><th>Username</th><th>Password Awal</th><th>Aksi</th></tr></thead>
               <tbody id="studentTableBody"></tbody>
             </table>
           </div>
@@ -174,13 +178,16 @@
             <h3>Manajemen Akun Guru</h3>
             <div class="btn-group">
               <button class="btn btn-success btn-sm" onclick="openImportUsers('guru')">📥 Import Guru (Excel/CSV)</button>
+              <button class="btn btn-secondary btn-sm" onclick="bulkGenPass('guru')" title="Buat password acak baru untuk guru yang dicentang">🎲 Generate Password</button>
+              <button class="btn btn-secondary btn-sm" onclick="printCards('guru')" title="Cetak kartu login 5,5 x 8,5 cm untuk guru yang dicentang (atau semua hasil pencarian)">🪪 Cetak Kartu Login</button>
+              <button class="btn btn-danger btn-sm" onclick="bulkDelete('guru')" title="Hapus semua guru yang dicentang">🗑️ Hapus Terpilih</button>
               <button class="btn btn-secondary btn-sm" onclick="downloadAccounts('guru')">⬇️ Daftar Akun (CSV)</button>
               <button class="btn btn-primary btn-sm" onclick="openUserModal('guru')">+ Tambah Guru</button>
             </div>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>No</th><th>Nama Guru</th><th>Mata Pelajaran</th><th>Username</th><th>Password Awal</th><th>Aksi</th></tr></thead>
+              <thead><tr><th style="width:34px;"><input type="checkbox" id="selAll_guru" onchange="selectAllUsers('guru',this.checked)" title="Pilih semua" /></th><th>No</th><th>Nama Guru</th><th>Mata Pelajaran</th><th>Username</th><th>Password Awal</th><th>Aksi</th></tr></thead>
               <tbody id="teacherTableBody"></tbody>
             </table>
           </div>
@@ -472,6 +479,21 @@ KUNCI: B,S,B</pre>
   </div>
 </div>
 
+<div id="bulkModal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header"><h3 id="bulkTitle">Generate Password</h3></div>
+    <div class="modal-body">
+      <div id="bulkInfo" style="font-size:14px;line-height:1.6;"></div>
+      <div style="background:#e2e8f0;border-radius:8px;height:12px;margin:12px 0;overflow:hidden;"><div id="bulkBar" style="height:100%;width:0;background:#2563eb;transition:width .2s;"></div></div>
+      <div id="bulkLog" class="muted" style="font-size:12.5px;max-height:140px;overflow:auto;white-space:pre-wrap;"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" id="bulkStop" class="btn btn-secondary" onclick="bulkAbort=true">Hentikan</button>
+      <button type="button" id="bulkClose" class="btn btn-primary hidden" onclick="closeModal('bulkModal')">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <div id="userModal" class="modal-backdrop hidden">
   <div class="modal" style="max-width:480px;">
     <div class="modal-header">
@@ -511,7 +533,7 @@ KUNCI: B,S,B</pre>
           </div>
           <div class="form-group">
             <label id="uPassLabel">Password (min. 6 karakter)</label>
-            <input type="text" id="uPassword" class="form-control" />
+            <div style="display:flex;gap:8px;"><input type="text" id="uPassword" class="form-control" /><button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;" onclick="genPassField()">🎲 Acak</button></div>
           </div>
         </div>
       </div>
@@ -573,9 +595,9 @@ KUNCI: B,S,B</pre>
 import {
   configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
   serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
-  createOrRecoverAccount, changeOtherPassword, changeOwnPassword, currentEmail, closeSecondary, renameAccount, deleteAccount
-} from './fb.js?v=20261207a';
-import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261207a';
+  createOrRecoverAccount, changeOtherPassword, NAMA_SEKOLAH, changeOwnPassword, currentEmail, closeSecondary, renameAccount, deleteAccount
+} from './fb.js?v=20261207d';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261207d';
 
 const PL = window.PL;
 window.PL = PL;
@@ -742,22 +764,167 @@ window.switchUserTab = function (tab) {
   $('userTabTeachers').classList.toggle('hidden', userTab !== 'guru');
 };
 
-window.renderUsers = function () {
+// ---------- pilih peserta, generate password massal, cetak kartu login ----------
+const selected = { siswa: new Set(), guru: new Set() };
+window.selBox = function (role, uid) {
+  return '<input type="checkbox" ' + (selected[role].has(uid) ? 'checked ' : '') + 'onchange="toggleSel(\'' + role + '\',\'' + uid + '\',this.checked)" />';
+};
+window.toggleSel = function (role, uid, on) { if (on) selected[role].add(uid); else selected[role].delete(uid); updateSelInfo(); };
+function filteredUsers(role) {
+  if (role === 'guru') return users.guru;
   const q = ($('searchStudent').value || '').toLowerCase();
-  const all = users.siswa.filter((s) => !q || (s.nama || '').toLowerCase().includes(q) || (s.kelas || '').toLowerCase().includes(q) || (s.agama || '').toLowerCase().includes(q) || (s.username || '').toLowerCase().includes(q));
+  const kl = $('filterKelas').value;
+  return users.siswa.filter((s) => (!kl || String(s.kelas || '').trim() === kl) &&
+    (!q || (s.nama || '').toLowerCase().includes(q) || (s.kelas || '').toLowerCase().includes(q) || (s.agama || '').toLowerCase().includes(q) || (s.username || '').toLowerCase().includes(q)));
+}
+function fillKelasOptions() {
+  const sel = $('filterKelas'), cur = sel.value;
+  const ks = Array.from(new Set(users.siswa.map((s) => String(s.kelas || '').trim()).filter(Boolean))).sort((x, y) => x.localeCompare(y, 'id', { numeric: true }));
+  const sig = ks.join('|');
+  if (sel.dataset.sig === sig) return;
+  sel.dataset.sig = sig;
+  sel.innerHTML = '<option value="">Semua kelas</option>' + ks.map((k) => '<option value="' + esc(k) + '">' + esc(k) + '</option>').join('');
+  sel.value = ks.includes(cur) ? cur : '';
+}
+
+window.bulkDelete = async function (role) {
+  const list = users[role].filter((u) => selected[role].has(u.uid));
+  if (!list.length) { alert('Centang dulu ' + (role === 'siswa' ? 'peserta' : 'guru') + ' yang akan dihapus (kotak centang di kiri tabel).'); return; }
+  const names = list.slice(0, 5).map((u) => u.nama).join(', ') + (list.length > 5 ? ', ...' : '');
+  const t = prompt('HAPUS ' + list.length + ' ' + (role === 'siswa' ? 'peserta' : 'guru') + ' (' + names + ')?\nProfil dan akun login akan dihapus dan TIDAK bisa dikembalikan.\n\nKetik HAPUS untuk melanjutkan:');
+  if (t === null) return;
+  if (String(t).trim().toUpperCase() !== 'HAPUS') { alert('Dibatalkan: kata konfirmasi tidak sesuai.'); return; }
+  bulkAbort = false;
+  $('bulkTitle').textContent = 'Menghapus Data'; $('bulkLog').textContent = ''; $('bulkBar').style.width = '0';
+  $('bulkStop').classList.remove('hidden'); $('bulkClose').classList.add('hidden');
+  openModal('bulkModal');
+  let ok = 0; const fail = [];
+  for (let i = 0; i < list.length; i++) {
+    if (bulkAbort) break;
+    const u = list[i];
+    $('bulkInfo').textContent = 'Menghapus ' + (i + 1) + ' / ' + list.length + ': ' + (u.nama || u.username);
+    $('bulkBar').style.width = Math.round(i / list.length * 100) + '%';
+    try {
+      await deleteDoc(doc(db, 'users', u.uid));
+      if (u.passwordAwal) { try { await deleteAccount(u.username, u.passwordAwal); } catch (e) { /* akun login tersisa, tidak berbahaya */ } }
+      users[role] = users[role].filter((x) => x.uid !== u.uid);
+      selected[role].delete(u.uid);
+      ok++;
+    } catch (e) { fail.push(u.nama + ' (' + friendlyError(e) + ')'); }
+  }
+  try { await closeSecondary(); } catch (e) { /* abaikan */ }
+  $('bulkBar').style.width = '100%';
+  $('bulkInfo').textContent = 'Selesai. Dihapus: ' + ok + (fail.length ? ', gagal: ' + fail.length : '') + (bulkAbort ? ' (dihentikan)' : '') + '.';
+  if (fail.length) $('bulkLog').textContent = fail.slice(0, 30).join('\n');
+  $('bulkStop').classList.add('hidden'); $('bulkClose').classList.remove('hidden');
+  renderUsers();
+  $('usersInfo').innerHTML = '<small class="muted">' + users.siswa.length + ' siswa, ' + users.guru.length + ' guru dimuat. Klik "Muat Ulang Data" untuk memuat lagi.</small>';
+  updateSelInfo();
+};
+window.selectAllUsers = function (role, on) {
+  const list = filteredUsers(role);
+  if (on) list.forEach((u) => selected[role].add(u.uid)); else list.forEach((u) => selected[role].delete(u.uid));
+  renderUsers(); updateSelInfo();
+};
+function updateSelInfo() {
+  ['siswa', 'guru'].forEach((r) => {
+    const n = selected[r].size, el = $('selAll_' + r);
+    if (el) { el.indeterminate = false; el.checked = n > 0 && filteredUsers(r).every((u) => selected[r].has(u.uid)); }
+  });
+  const info = $('usersInfo'); if (!info) return;
+  const base = info.querySelector('small'); if (!base) return;
+  const old = info.querySelector('.selinfo'); if (old) old.remove();
+  const tot = selected.siswa.size + selected.guru.size;
+  if (tot) { const s = document.createElement('small'); s.className = 'selinfo'; s.style.cssText = 'margin-left:10px;color:#1d4ed8;font-weight:700;'; s.textContent = '✔ ' + selected.siswa.size + ' siswa, ' + selected.guru.size + ' guru dipilih'; info.appendChild(s); }
+}
+window.genPassField = function () { $('uPassword').value = PL.randomCode($('uRole').value === 'siswa' ? 6 : 8); };
+
+let bulkAbort = false;
+window.bulkGenPass = async function (role) {
+  const list = users[role].filter((u) => selected[role].has(u.uid));
+  if (!list.length) { alert('Centang dulu ' + (role === 'siswa' ? 'peserta' : 'guru') + ' yang akan dibuatkan password baru (kotak centang di kiri tabel; kotak paling atas memilih semua hasil pencarian).'); return; }
+  if (!confirm('Buat password ACAK BARU untuk ' + list.length + ' akun?\nPassword lama tidak berlaku lagi dan kartu login lama harus diganti.\nProses butuh sekitar ' + Math.max(1, Math.ceil(list.length * 0.7 / 60)) + ' menit. Jangan tutup halaman ini.')) return;
+  bulkAbort = false;
+  $('bulkTitle').textContent = 'Generate Password'; $('bulkLog').textContent = ''; $('bulkBar').style.width = '0';
+  $('bulkStop').classList.remove('hidden'); $('bulkClose').classList.add('hidden');
+  openModal('bulkModal');
+  let ok = 0; const fail = [];
+  for (let i = 0; i < list.length; i++) {
+    if (bulkAbort) break;
+    const u = list[i];
+    $('bulkInfo').textContent = 'Memproses ' + (i + 1) + ' / ' + list.length + ': ' + (u.nama || u.username);
+    $('bulkBar').style.width = Math.round(i / list.length * 100) + '%';
+    if (!u.passwordAwal) { fail.push(u.nama + ' (password lama tidak tersimpan)'); continue; }
+    const np = PL.randomCode(role === 'siswa' ? 6 : 8);
+    try {
+      await changeOtherPassword(u.username, u.passwordAwal, np);
+      await updateDoc(doc(db, 'users', u.uid), { passwordAwal: np });
+      u.passwordAwal = np; ok++;
+    } catch (e) {
+      const m = String((e && (e.code || e.message)) || e);
+      fail.push(u.nama + ' (' + friendlyError(e) + ')');
+      if (/too-many-requests/.test(m)) { $('bulkLog').textContent = 'Firebase membatasi permintaan. Proses dihentikan. Tunggu beberapa menit lalu ulangi untuk sisanya.'; break; }
+    }
+  }
+  try { await closeSecondary(); } catch (e) { /* abaikan */ }
+  $('bulkBar').style.width = '100%';
+  $('bulkInfo').textContent = 'Selesai. Berhasil: ' + ok + ' akun' + (fail.length ? ', gagal/dilewati: ' + fail.length : '') + (bulkAbort ? ' (dihentikan)' : '') + '.';
+  if (fail.length) $('bulkLog').textContent += (($('bulkLog').textContent ? '\n' : '') + fail.slice(0, 30).join('\n') + (fail.length > 30 ? '\n...' : ''));
+  $('bulkStop').classList.add('hidden'); $('bulkClose').classList.remove('hidden');
+  renderUsers();
+};
+
+window.printCards = async function (role) {
+  let list = users[role].filter((u) => selected[role].has(u.uid));
+  const scope = list.length ? 'dipilih' : 'sesuai pencarian';
+  if (!list.length) list = filteredUsers(role);
+  if (!list.length) { alert('Tidak ada data untuk dicetak.'); return; }
+  if (!list.length || !confirm('Cetak ' + list.length + ' kartu login (' + scope + ')?')) return;
+  const w = window.open('', '_blank');
+  if (!w) { alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu klik lagi.'); return; }
+  w.document.write('<p style="font:14px Arial;padding:20px">Menyiapkan kartu...</p>');
+  let logo = new URL('logo.png', location.href).href;
+  try { const r = await fetch(logo); if (r.ok) logo = URL.createObjectURL(await r.blob()); } catch (e) { /* pakai alamat biasa */ }
+  const card = (u) => {
+    const f = (l, v, mono) => '<div class="f"><span class="l">' + l + '</span><span class="v' + (mono ? ' m' : '') + '">' + esc(v || '-') + '</span></div>';
+    return '<div class="card"><div class="hd"><img src="' + esc(logo) + '" alt=""><div class="sn">' + esc(NAMA_SEKOLAH || 'SMP Negeri 1 Pandak') + '</div></div>' +
+      '<div class="tt">KARTU LOGIN</div>' +
+      (role === 'siswa' ? f('Nama', u.nama) + f('Kelas', u.kelas) : f('Nama Guru', u.nama) + f('Mata Pelajaran', u.mapel)) +
+      f('Username', u.username, true) + f('Password', u.passwordAwal || '(tidak tersimpan)', true) + '</div>';
+  };
+  let pages = '';
+  for (let i = 0; i < list.length; i += 9) pages += '<div class="page">' + list.slice(i, i + 9).map(card).join('') + '</div>';
+  const title = 'Kartu Login ' + (role === 'siswa' ? 'Siswa' : 'Guru');
+  const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + title + '</title><style>' +
+    '@page{size:A4;margin:6mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}' +
+    '.bar{position:sticky;top:0;background:#1e3a8a;color:#fff;padding:8px 14px;font-size:14px}.bar button{margin-left:10px;padding:6px 12px;border:0;border-radius:6px;cursor:pointer;font-weight:700}@media print{.bar{display:none}}' +
+    '.page{display:grid;grid-template-columns:repeat(3,55mm);grid-auto-rows:85mm;gap:1mm;justify-content:center;break-after:page;padding-top:1mm}.page:last-child{break-after:auto}' +
+    '.card{width:55mm;height:85mm;border:.3mm dashed #777;padding:3.2mm;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid}' +
+    '.hd{display:flex;align-items:center;gap:2.2mm;padding-bottom:2mm;border-bottom:.45mm solid #000}.hd img{width:10mm;height:10mm;object-fit:contain;flex:0 0 10mm}.sn{font-weight:700;font-size:10pt;line-height:1.15}' +
+    '.tt{text-align:center;font-weight:700;font-size:12.5pt;letter-spacing:.5mm;margin:5mm 0 4.5mm}' +
+    '.f{margin-bottom:4.6mm}.l{display:block;font-size:7.5pt;color:#555;text-transform:uppercase;letter-spacing:.2mm}.v{display:block;font-size:11pt;font-weight:700;line-height:1.2;word-break:break-word;margin-top:.6mm}.v.m{font-family:"Courier New",monospace;font-size:12pt}' +
+    '</style></head><body><div class="bar">Pratinjau cetak (' + list.length + ' kartu, ukuran 5,5 x 8,5 cm, 9 kartu per lembar A4). Atur <b>Skala 100%</b> pada jendela cetak. <button onclick="window.print()">Cetak</button></div>' + pages +
+    '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},700)})<\/script></body></html>';
+  w.document.open(); w.document.write(html); w.document.close();
+};
+
+window.renderUsers = function () {
+  fillKelasOptions();
+  const all = filteredUsers('siswa');
   const LIM = 250;
   const rows = all.slice(0, LIM);
-  $('studentTableBody').innerHTML = rows.length ? rows.map((s, i) => '<tr><td>' + (i + 1) + '</td><td><strong>' + esc(s.nama) + '</strong></td><td>' + esc(s.nisn || '-') + '</td><td>' + esc(s.kelas || '-') + '</td><td>' + esc(s.agama || '-') + '</td>' +
+  $('studentTableBody').innerHTML = rows.length ? rows.map((s, i) => '<tr><td>' + selBox('siswa', s.uid) + '</td><td>' + (i + 1) + '</td><td><strong>' + esc(s.nama) + '</strong></td><td>' + esc(s.nisn || '-') + '</td><td>' + esc(s.kelas || '-') + '</td><td>' + esc(s.agama || '-') + '</td>' +
     '<td><code>' + esc(s.username) + '</code></td><td><code>' + esc(s.passwordAwal || '-') + '</code></td>' +
     '<td><div class="btn-group"><button class="btn btn-secondary btn-sm" onclick="openUserModal(\'siswa\',\'' + s.uid + '\')">Edit</button>' +
     '<button class="btn btn-danger btn-sm" onclick="deleteUser(\'siswa\',\'' + s.uid + '\')">Hapus</button></div></td></tr>').join('') +
-    (all.length > LIM ? '<tr><td colspan="8" class="muted" style="text-align:center;">Menampilkan ' + LIM + ' dari ' + all.length + ' siswa. Gunakan kolom pencarian untuk menemukan siswa lain.</td></tr>' : '')
-    : '<tr><td colspan="8" class="muted" style="text-align:center;">Tidak ada data peserta.</td></tr>';
-  $('teacherTableBody').innerHTML = users.guru.length ? users.guru.map((t, i) => '<tr><td>' + (i + 1) + '</td><td><strong>' + esc(t.nama) + '</strong></td><td>' + esc(t.mapel || '-') + '</td>' +
+    (all.length > LIM ? '<tr><td colspan="9" class="muted" style="text-align:center;">Menampilkan ' + LIM + ' dari ' + all.length + ' siswa. Gunakan kolom pencarian untuk menemukan siswa lain.</td></tr>' : '')
+    : '<tr><td colspan="9" class="muted" style="text-align:center;">Tidak ada data peserta.</td></tr>';
+  $('teacherTableBody').innerHTML = users.guru.length ? users.guru.map((t, i) => '<tr><td>' + selBox('guru', t.uid) + '</td><td>' + (i + 1) + '</td><td><strong>' + esc(t.nama) + '</strong></td><td>' + esc(t.mapel || '-') + '</td>' +
     '<td><code>' + esc(t.username) + '</code></td><td><code>' + esc(t.passwordAwal || '-') + '</code></td>' +
     '<td><div class="btn-group"><button class="btn btn-secondary btn-sm" onclick="openUserModal(\'guru\',\'' + t.uid + '\')">Edit</button>' +
     '<button class="btn btn-danger btn-sm" onclick="deleteUser(\'guru\',\'' + t.uid + '\')">Hapus</button></div></td></tr>').join('')
-    : '<tr><td colspan="6" class="muted" style="text-align:center;">Tidak ada data guru.</td></tr>';
+    : '<tr><td colspan="7" class="muted" style="text-align:center;">Tidak ada data guru.</td></tr>';
+  updateSelInfo();
 };
 
 window.openUserModal = function (role, uid) {
