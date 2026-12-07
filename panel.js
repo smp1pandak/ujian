@@ -3,7 +3,7 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where,
   writeBatch, serverTimestamp, getCountFromServer, friendlyError, NAMA_SEKOLAH, Timestamp
-} from './fb.js?v=20261207d';
+} from './fb.js?v=20261207f';
 
 const PL = window.PL;
 const esc = PL.esc;

@@ -131,7 +131,7 @@ Kop sekolah memakai gambar `kop.png` (di folder yang sama dengan index.html). Ga
 ## Generate password dan cetak kartu login (admin)
 - Menu Peserta & Guru: centang peserta/guru di kolom paling kiri (kotak di judul kolom memilih semua hasil pencarian, mis. cari "7A" lalu centang semua).
 - **🎲 Generate Password**: membuat password acak baru untuk yang dicentang (6 karakter siswa, 8 karakter guru, tanpa huruf/angka yang mirip). Cocok dilakukan per kelas. Password lama tidak berlaku lagi. Pada form tambah/edit ada tombol **🎲 Acak** untuk satu akun.
-- **🪪 Cetak Kartu Login**: kartu 5,5 x 8,5 cm, 9 kartu per lembar A4 (kop logo + SMP Negeri 1 Pandak, "KARTU LOGIN", lalu nama, kelas/mapel, username, password). Jika tidak ada yang dicentang, yang dicetak adalah semua hasil pencarian. Pada jendela cetak atur Skala 100% dan matikan "Header dan footer".
+- **🪪 Cetak Kartu Login**: kartu 8,5 x 5,5 cm (landscape), 10 kartu per lembar A4 (kop logo + SMP Negeri 1 Pandak, "KARTU LOGIN", lalu nama, kelas/mapel, username, password). Jika tidak ada yang dicentang, yang dicetak adalah semua hasil pencarian. Pada jendela cetak atur Skala 100% dan matikan "Header dan footer".
 - Password hanya bisa ditampilkan/dicetak untuk akun yang password awalnya tersimpan di data pengguna.
 
 ## Filter kelas dan hapus massal

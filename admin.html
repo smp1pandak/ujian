@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261207d" />
+  <link rel="stylesheet" href="style.css?v=20261207f" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261207d"></script>
+  <script src="logic.js?v=20261207f"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -159,7 +159,7 @@
               <button class="btn btn-secondary btn-sm" onclick="document.getElementById('agamaFile').click()" title="Untuk siswa yang sudah terdaftar: isi/ubah agama lewat file berisi USERNAME (atau NISN) dan AGAMA">🕊️ Isi Agama Massal</button>
               <input type="file" id="agamaFile" accept=".xlsx,.xls,.csv" class="hidden" onchange="bulkAgama(this)" />
               <button class="btn btn-secondary btn-sm" onclick="bulkGenPass('siswa')" title="Buat password acak baru untuk peserta yang dicentang">🎲 Generate Password</button>
-              <button class="btn btn-secondary btn-sm" onclick="printCards('siswa')" title="Cetak kartu login 5,5 x 8,5 cm untuk peserta yang dicentang (atau semua hasil pencarian)">🪪 Cetak Kartu Login</button>
+              <button class="btn btn-secondary btn-sm" onclick="printCards('siswa')" title="Cetak kartu login 8,5 x 5,5 cm (landscape) untuk peserta yang dicentang (atau semua hasil pencarian)">🪪 Cetak Kartu Login</button>
               <button class="btn btn-danger btn-sm" onclick="bulkDelete('siswa')" title="Hapus semua peserta yang dicentang">🗑️ Hapus Terpilih</button>
               <button class="btn btn-secondary btn-sm" onclick="downloadAccounts('siswa')">⬇️ Daftar Akun (CSV)</button>
               <button class="btn btn-primary btn-sm" onclick="openUserModal('siswa')">+ Tambah Peserta</button>
@@ -179,7 +179,7 @@
             <div class="btn-group">
               <button class="btn btn-success btn-sm" onclick="openImportUsers('guru')">📥 Import Guru (Excel/CSV)</button>
               <button class="btn btn-secondary btn-sm" onclick="bulkGenPass('guru')" title="Buat password acak baru untuk guru yang dicentang">🎲 Generate Password</button>
-              <button class="btn btn-secondary btn-sm" onclick="printCards('guru')" title="Cetak kartu login 5,5 x 8,5 cm untuk guru yang dicentang (atau semua hasil pencarian)">🪪 Cetak Kartu Login</button>
+              <button class="btn btn-secondary btn-sm" onclick="printCards('guru')" title="Cetak kartu login 8,5 x 5,5 cm (landscape) untuk guru yang dicentang (atau semua hasil pencarian)">🪪 Cetak Kartu Login</button>
               <button class="btn btn-danger btn-sm" onclick="bulkDelete('guru')" title="Hapus semua guru yang dicentang">🗑️ Hapus Terpilih</button>
               <button class="btn btn-secondary btn-sm" onclick="downloadAccounts('guru')">⬇️ Daftar Akun (CSV)</button>
               <button class="btn btn-primary btn-sm" onclick="openUserModal('guru')">+ Tambah Guru</button>
@@ -596,8 +596,8 @@ import {
   configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
   serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
   createOrRecoverAccount, changeOtherPassword, NAMA_SEKOLAH, changeOwnPassword, currentEmail, closeSecondary, renameAccount, deleteAccount
-} from './fb.js?v=20261207d';
-import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261207d';
+} from './fb.js?v=20261207f';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261207f';
 
 const PL = window.PL;
 window.PL = PL;
@@ -893,17 +893,17 @@ window.printCards = async function (role) {
       f('Username', u.username, true) + f('Password', u.passwordAwal || '(tidak tersimpan)', true) + '</div>';
   };
   let pages = '';
-  for (let i = 0; i < list.length; i += 9) pages += '<div class="page">' + list.slice(i, i + 9).map(card).join('') + '</div>';
+  for (let i = 0; i < list.length; i += 10) pages += '<div class="page">' + list.slice(i, i + 10).map(card).join('') + '</div>';
   const title = 'Kartu Login ' + (role === 'siswa' ? 'Siswa' : 'Guru');
   const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + title + '</title><style>' +
     '@page{size:A4;margin:6mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}' +
     '.bar{position:sticky;top:0;background:#1e3a8a;color:#fff;padding:8px 14px;font-size:14px}.bar button{margin-left:10px;padding:6px 12px;border:0;border-radius:6px;cursor:pointer;font-weight:700}@media print{.bar{display:none}}' +
-    '.page{display:grid;grid-template-columns:repeat(3,55mm);grid-auto-rows:85mm;gap:1mm;justify-content:center;break-after:page;padding-top:1mm}.page:last-child{break-after:auto}' +
-    '.card{width:55mm;height:85mm;border:.3mm dashed #777;padding:3.2mm;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid}' +
-    '.hd{display:flex;align-items:center;gap:2.2mm;padding-bottom:2mm;border-bottom:.45mm solid #000}.hd img{width:10mm;height:10mm;object-fit:contain;flex:0 0 10mm}.sn{font-weight:700;font-size:10pt;line-height:1.15}' +
-    '.tt{text-align:center;font-weight:700;font-size:12.5pt;letter-spacing:.5mm;margin:5mm 0 4.5mm}' +
-    '.f{margin-bottom:4.6mm}.l{display:block;font-size:7.5pt;color:#555;text-transform:uppercase;letter-spacing:.2mm}.v{display:block;font-size:11pt;font-weight:700;line-height:1.2;word-break:break-word;margin-top:.6mm}.v.m{font-family:"Courier New",monospace;font-size:12pt}' +
-    '</style></head><body><div class="bar">Pratinjau cetak (' + list.length + ' kartu, ukuran 5,5 x 8,5 cm, 9 kartu per lembar A4). Atur <b>Skala 100%</b> pada jendela cetak. <button onclick="window.print()">Cetak</button></div>' + pages +
+    '.page{display:grid;grid-template-columns:repeat(2,85mm);grid-auto-rows:55mm;gap:1mm;justify-content:center;break-after:page;padding-top:1mm}.page:last-child{break-after:auto}' +
+    '.card{width:85mm;height:55mm;border:.3mm dashed #777;padding:2.6mm 3.6mm;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid}' +
+    '.hd{display:flex;align-items:center;gap:2.6mm;padding-bottom:1.6mm;border-bottom:.45mm solid #000}.hd img{width:9.5mm;height:9.5mm;object-fit:contain;flex:0 0 9.5mm}.sn{font-weight:700;font-size:12pt;line-height:1.15}' +
+    '.tt{text-align:center;font-weight:700;font-size:11.5pt;letter-spacing:.5mm;margin:2mm 0 1.8mm}' +
+    '.f{display:flex;align-items:baseline;margin-bottom:2.2mm}.l{flex:0 0 25mm;font-size:9pt;color:#222}.l:after{content:" :";float:right;margin-right:1.6mm}.v{flex:1;min-width:0;font-size:11pt;font-weight:700;line-height:1.15;word-break:break-word}.v.m{font-family:"Courier New",monospace;font-size:11.5pt}' +
+    '</style></head><body><div class="bar">Pratinjau cetak (' + list.length + ' kartu, ukuran 8,5 x 5,5 cm (landscape), 10 kartu per lembar A4). Atur <b>Skala 100%</b> pada jendela cetak. <button onclick="window.print()">Cetak</button></div>' + pages +
     '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},700)})<\/script></body></html>';
   w.document.open(); w.document.write(html); w.document.close();
 };
