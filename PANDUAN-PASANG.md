@@ -140,3 +140,6 @@ Di tab peserta ada pilihan **kelas** di sebelah kolom pencarian. Pilih kelas lal
 ## Impor akun banyak (660 siswa): batas Firebase
 Firebase hanya mengizinkan sekitar 100 pembuatan akun per jam dari satu koneksi internet (batas bawaan, tidak bisa diubah di paket gratis). Setelah 100 akun, aplikasi menunggu otomatis (hitung mundur) lalu lanjut sendiri, tanpa menandai gagal.
 Cara tercepat: setelah 100 akun, pindah ke koneksi lain (hotspot HP) lalu klik "Coba lagi sekarang". Tiap koneksi memberi jatah 100 akun. Bisa juga dihentikan dan dilanjutkan nanti: impor berkas yang sama, akun yang sudah ada otomatis dilewati.
+
+## Perbesar gambar saat ujian
+Ketuk gambar soal/opsi/pernyataan untuk membuka tampilan layar penuh dengan tombol + / − / 1x / ✕, cubit dua jari (HP) atau Ctrl+scroll (PC), dan geser untuk melihat bagian lain. Berlaku di browser dan APK; APK tidak perlu diperbarui.

@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261208a" />
-  <script src="logic.js?v=20261208a"></script>
+  <link rel="stylesheet" href="style.css?v=20261208b" />
+  <script src="logic.js?v=20261208b"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -255,7 +255,7 @@
 import {
   configOk, SIMPAN_TIAP_DETIK, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, query, where,
   serverTimestamp, loginWith, logout, onUser, getProfile, friendlyError
-} from './fb.js?v=20261208a';
+} from './fb.js?v=20261208b';
 
 const PL = window.PL;
 const esc = PL.esc;
@@ -1013,6 +1013,51 @@ window.verifyExitPin = async function (e) {
 };
 
 window.closeModal = closeModal;
+</script>
+<div id="imgZoom" aria-hidden="true">
+  <div class="zbar"><button type="button" id="zOut" aria-label="Perkecil">−</button><span class="zpct" id="zPct">100%</span><button type="button" id="zIn" aria-label="Perbesar">+</button><button type="button" id="zReset">1x</button><button type="button" class="zclose" id="zClose" aria-label="Tutup">✕</button></div>
+  <div class="zbody" id="zBody"><img id="zImg" alt="Gambar diperbesar" referrerpolicy="no-referrer" /></div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('imgZoom'), body = document.getElementById('zBody'), im = document.getElementById('zImg'), pct = document.getElementById('zPct');
+  var scale = 1, MIN = 1, MAX = 6;
+  function apply(keepCenter) {
+    var cx = body.scrollLeft + body.clientWidth / 2, cy = body.scrollTop + body.clientHeight / 2, old = im.clientWidth || 1;
+    im.style.width = (scale * 100) + '%';
+    pct.textContent = Math.round(scale * 100) + '%';
+    if (keepCenter) { var r = im.clientWidth / old; body.scrollLeft = cx * r - body.clientWidth / 2; body.scrollTop = cy * r - body.clientHeight / 2; }
+  }
+  function setScale(v, keep) { scale = Math.max(MIN, Math.min(MAX, v)); apply(keep !== false); }
+  function open(src) { im.src = src; scale = 1; im.style.width = '100%'; pct.textContent = '100%'; box.classList.add('show'); box.setAttribute('aria-hidden', 'false'); body.scrollTop = 0; body.scrollLeft = 0; }
+  function close() { box.classList.remove('show'); box.setAttribute('aria-hidden', 'true'); im.removeAttribute('src'); }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'IMG' && (t.classList.contains('q-img') || t.classList.contains('opt-img'))) { e.preventDefault(); e.stopPropagation(); open(t.currentSrc || t.src); }
+  }, true);
+  document.getElementById('zIn').onclick = function () { setScale(scale + 0.5); };
+  document.getElementById('zOut').onclick = function () { setScale(scale - 0.5); };
+  document.getElementById('zReset').onclick = function () { setScale(1, false); };
+  document.getElementById('zClose').onclick = close;
+  body.addEventListener('click', function (e) { if (e.target === body) close(); });
+  document.addEventListener('keydown', function (e) { if (box.classList.contains('show') && e.key === 'Escape') close(); });
+  body.addEventListener('wheel', function (e) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setScale(scale + (e.deltaY < 0 ? 0.25 : -0.25)); } }, { passive: false });
+  var d0 = 0, s0 = 1;
+  function dist(t) { var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); }
+  body.addEventListener('touchstart', function (e) { if (e.touches.length === 2) { d0 = dist(e.touches); s0 = scale; } }, { passive: true });
+  body.addEventListener('touchmove', function (e) { if (e.touches.length === 2 && d0) { e.preventDefault(); setScale(s0 * dist(e.touches) / d0); } }, { passive: false });
+  body.addEventListener('touchend', function (e) { if (e.touches.length < 2) d0 = 0; }, { passive: true });
+  // petunjuk kecil di bawah gambar soal
+  function hint() {
+    document.querySelectorAll('img.q-img').forEach(function (g) {
+      var n = g.nextElementSibling;
+      if (n && n.classList && n.classList.contains('zoom-hint')) return;
+      var h = document.createElement('div'); h.className = 'zoom-hint'; h.textContent = '🔍 Ketuk gambar untuk memperbesar';
+      g.parentNode.insertBefore(h, g.nextSibling);
+    });
+  }
+  new MutationObserver(hint).observe(document.body, { childList: true, subtree: true });
+})();
 </script>
 </body>
 </html>
