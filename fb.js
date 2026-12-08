@@ -9,7 +9,7 @@ import {
   initializeFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, writeBatch, serverTimestamp, Timestamp, getCountFromServer
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig, EMAIL_DOMAIN, NAMA_SEKOLAH, SIMPAN_TIAP_DETIK } from "./firebase-config.js?v=20261207f";
+import { firebaseConfig, EMAIL_DOMAIN, NAMA_SEKOLAH, SIMPAN_TIAP_DETIK } from "./firebase-config.js?v=20261208a";
 
 export const configOk = !!firebaseConfig.apiKey && !/ISI_/.test(JSON.stringify(firebaseConfig));
 export { NAMA_SEKOLAH, SIMPAN_TIAP_DETIK };

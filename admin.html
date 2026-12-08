@@ -8,10 +8,10 @@
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20261207f" />
+  <link rel="stylesheet" href="style.css?v=20261208a" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="logic.js?v=20261207f"></script>
+  <script src="logic.js?v=20261208a"></script>
 <style>
 /* gaya penting (cadangan bila style.css lama masih tersimpan di cache browser) */
 .modal{display:flex;flex-direction:column;max-height:92vh;overflow:hidden}
@@ -571,6 +571,7 @@ KUNCI: B,S,B</pre>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" id="iuDownloadBtn" onclick="iuDownloadResult()" disabled>⬇️ Unduh Daftar Akun Hasil Impor</button>
+      <button class="btn btn-secondary hidden" id="iuRetryBtn" onclick="iuRetry()">↻ Coba lagi sekarang</button>
       <button class="btn btn-warning hidden" id="iuStopBtn" onclick="iuStop()">⏹ Hentikan</button>
       <button class="btn btn-primary" id="iuStartBtn" onclick="iuStart()" disabled>🚀 Buat Akun</button>
     </div>
@@ -596,8 +597,8 @@ import {
   configOk, db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch,
   serverTimestamp, getCountFromServer, loginWith, logout, onUser, getProfile, friendlyError,
   createOrRecoverAccount, changeOtherPassword, NAMA_SEKOLAH, changeOwnPassword, currentEmail, closeSecondary, renameAccount, deleteAccount
-} from './fb.js?v=20261207f';
-import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261207f';
+} from './fb.js?v=20261208a';
+import { createPanel, showToast, closeModal, openModal, ts, readTableFile, downloadCSV, triggerDownload, safeName } from './panel.js?v=20261208a';
 
 const PL = window.PL;
 window.PL = PL;
@@ -1100,7 +1101,8 @@ window.iuRead = async function () {
     iu.list = res.list;
     const errs = res.errors;
     $('iuPreview').innerHTML = '<div class="alert alert-info"><strong>' + res.list.length + '</strong> akun siap dibuat' + (errs.length ? ', <strong style="color:#b91c1c;">' + errs.length + '</strong> baris dilewati.' : '.') +
-      ' Perkiraan waktu: ' + Math.max(1, Math.round(res.list.length * 0.6 / 60)) + ' menit. <strong>Jangan tutup halaman</strong> selama proses.</div>' +
+      ' Perkiraan waktu: ' + Math.max(1, Math.round(res.list.length * 0.5 / 60)) + ' menit. <strong>Jangan tutup halaman</strong> selama proses.</div>' +
+      (res.list.length > 100 ? '<div class="alert alert-warn" style="margin-top:8px;">Firebase hanya mengizinkan sekitar <strong>100 pembuatan akun per jam</strong> dari satu koneksi internet. Setelah 100 akun, proses berhenti sementara dan menunggu. Agar cepat: setelah 100 akun, pindah ke koneksi lain (hotspot HP) lalu tekan <strong>Coba lagi sekarang</strong>; tiap koneksi memberi jatah 100 akun lagi.</div>' : '') +
       (errs.length ? '<div class="log-box" style="max-height:140px;margin-bottom:10px;">' + esc(errs.join('\n')) + '</div>' : '') +
       (res.list.length ? '<div class="table-scroll-y table-wrap"><table><thead><tr><th>#</th><th>Nama</th><th>' + (window.iuRole === 'siswa' ? 'Kelas / Agama' : 'Mapel') + '</th><th>Username</th><th>Password</th></tr></thead><tbody>' +
         res.list.slice(0, 60).map((u, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(window.iuRole === 'siswa' ? (u.kelas || '') + ' / ' + (u.agama || '-') : u.mapel) + '</td><td><code>' + esc(u.username) + '</code></td><td><code>' + esc(u.password) + '</code></td></tr>').join('') +
@@ -1119,6 +1121,7 @@ function iuLog(msg) {
   box.scrollTop = box.scrollHeight;
 }
 window.iuStop = function () { iu.stop = true; };
+window.iuRetry = function () { iu.retryNow = true; };
 
 window.iuStart = async function () {
   if (!iu.list.length || iu.running) return;
@@ -1132,14 +1135,31 @@ window.iuStart = async function () {
     if (iu.stop) { iuLog('Dihentikan oleh admin.'); break; }
     n++;
     try {
-      let r, tries = 0;
+      let r, warned = false;
       for (;;) {
+        if (iu.stop) break;
         try { r = await createOrRecoverAccount(u.username, u.password); break; }
         catch (e) {
-          if (e && e.code === 'auth/too-many-requests' && tries < 3) { tries++; iuLog('Firebase membatasi sementara, menunggu 20 detik (' + tries + '/3)...'); await sleep(20000); continue; }
+          if (e && e.code === 'auth/too-many-requests') {
+            // Batas Firebase: sekitar 100 pembuatan akun per jam per koneksi internet. Tunggu otomatis, jangan hitung gagal.
+            if (!warned) {
+              warned = true;
+              iuLog('⏸ Batas Firebase tercapai (±100 akun per jam per koneksi internet). Proses menunggu otomatis lalu lanjut sendiri. ' +
+                'Agar lebih cepat: ganti ke koneksi lain (hotspot HP) lalu tekan "Coba lagi sekarang".');
+              $('iuRetryBtn').classList.remove('hidden');
+            }
+            iu.retryNow = false;
+            for (let s = 120; s > 0 && !iu.stop && !iu.retryNow; s--) {
+              $('iuProgText').textContent = n + ' / ' + iu.list.length + ' (dibuat ' + ok + ', dilewati ' + skip + ', gagal ' + fail + ') - menunggu batas Firebase, coba lagi ' + s + ' dtk';
+              await sleep(1000);
+            }
+            continue;
+          }
           throw e;
         }
       }
+      $('iuRetryBtn').classList.add('hidden');
+      if (iu.stop) { n--; iuLog('Dihentikan oleh admin. Impor berkas yang sama lagi nanti: akun yang sudah dibuat otomatis dilewati.'); break; }
       if (!r.created) {
         const ex = await getDoc(doc(db, 'users', r.uid));
         if (ex.exists()) { skip++; iuLog('= ' + u.username + ' sudah terdaftar, dilewati'); continue; }
@@ -1158,10 +1178,9 @@ window.iuStart = async function () {
     $('iuProgText').textContent = n + ' / ' + iu.list.length + ' (dibuat ' + ok + ', dilewati ' + skip + ', gagal ' + fail + ')';
     $('iuProgPct').textContent = pct + '%';
     $('iuProgFill').style.width = pct + '%';
-    await sleep(120);
   }
   await closeSecondary();
-  iu.running = false; $('iuStopBtn').classList.add('hidden'); $('iuFile').disabled = false;
+  iu.running = false; $('iuStopBtn').classList.add('hidden'); $('iuRetryBtn').classList.add('hidden'); $('iuFile').disabled = false;
   iuLog('Selesai: dibuat ' + ok + ', dilewati ' + skip + ', gagal ' + fail + '.');
   $('iuDownloadBtn').disabled = !iu.done.length;
   $('iuStartBtn').disabled = false;

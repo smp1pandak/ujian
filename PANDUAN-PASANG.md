@@ -136,3 +136,7 @@ Kop sekolah memakai gambar `kop.png` (di folder yang sama dengan index.html). Ga
 
 ## Filter kelas dan hapus massal
 Di tab peserta ada pilihan **kelas** di sebelah kolom pencarian. Pilih kelas lalu centang kotak di judul kolom untuk memilih seluruh siswa kelas itu. **🗑️ Hapus Terpilih** menghapus semua yang dicentang (harus mengetik HAPUS untuk konfirmasi). Data hasil ujian yang sudah ada tidak ikut terhapus; gunakan Reset pada menu Hasil bila perlu.
+
+## Impor akun banyak (660 siswa): batas Firebase
+Firebase hanya mengizinkan sekitar 100 pembuatan akun per jam dari satu koneksi internet (batas bawaan, tidak bisa diubah di paket gratis). Setelah 100 akun, aplikasi menunggu otomatis (hitung mundur) lalu lanjut sendiri, tanpa menandai gagal.
+Cara tercepat: setelah 100 akun, pindah ke koneksi lain (hotspot HP) lalu klik "Coba lagi sekarang". Tiap koneksi memberi jatah 100 akun. Bisa juga dihentikan dan dilanjutkan nanti: impor berkas yang sama, akun yang sudah ada otomatis dilewati.
